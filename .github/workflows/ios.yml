@@ -2,7 +2,7 @@
 #
 # No Apple Developer account, certificate or provisioning profile is needed.
 # The workflow builds Runner.app with `--no-codesign`, wraps it in Payload/
-# and uploads HOPE-JOURNEY-Unified-1.7.0-unsigned.ipa as a downloadable
+# and uploads HOPE-JOURNEY-Unified-1.7.1-unsigned.ipa as a downloadable
 # artifact.
 #
 # An unsigned IPA cannot be installed by ordinary users or submitted to the
@@ -43,8 +43,8 @@ jobs:
       - name: Build unsigned app
         run: |
           flutter build ios --release --no-codesign \
-            --build-name=1.7.0 \
-            --build-number=9
+            --build-name=1.7.1 \
+            --build-number=10
 
       - name: Package unsigned IPA
         run: |
@@ -60,12 +60,12 @@ jobs:
             echo "signature directory still present" >&2
             exit 1
           fi
-          (cd "$APP_DIR" && zip -qry "$GITHUB_WORKSPACE/build/ios/ipa/HOPE-JOURNEY-Unified-1.7.0-unsigned.ipa" Payload)
-          unzip -l build/ios/ipa/HOPE-JOURNEY-Unified-1.7.0-unsigned.ipa | head -20
+          (cd "$APP_DIR" && zip -qry "$GITHUB_WORKSPACE/build/ios/ipa/HOPE-JOURNEY-Unified-1.7.1-unsigned.ipa" Payload)
+          unzip -l build/ios/ipa/HOPE-JOURNEY-Unified-1.7.1-unsigned.ipa | head -20
 
       - name: Upload unsigned IPA
         uses: actions/upload-artifact@v4
         with:
           name: HOPE-JOURNEY-ios-unified-unsigned-${{ github.run_number }}
-          path: build/ios/ipa/HOPE-JOURNEY-Unified-1.7.0-unsigned.ipa
+          path: build/ios/ipa/HOPE-JOURNEY-Unified-1.7.1-unsigned.ipa
           if-no-files-found: error

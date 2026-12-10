@@ -72,8 +72,8 @@ class AppState extends ChangeNotifier {
 
   Future<void> bootstrap() async {
     _prefs = await SharedPreferences.getInstance();
-    baseUrl = (await secure.read(_kBase))?.trim() ?? '';
-    if (baseUrl.isEmpty) baseUrl = kDefaultBaseUrl;
+    final storedBase = (await secure.read(_kBase))?.trim() ?? '';
+    baseUrl = normalizeBase(storedBase) ?? kDefaultBaseUrl;
     api.baseUrl = baseUrl;
     api.cookie = await secure.read(_kCookie);
     api.csrfToken = await secure.read(_kCsrf);

@@ -7,6 +7,12 @@ void main() {
     expect(normalizeBase(kDefaultBaseUrl), kDefaultBaseUrl);
   });
 
+  test('stable short link resolves to the tunnel backend', () {
+    expect(normalizeBase('https://sadrmdan976-hub.github.io/hj/'), kDefaultBaseUrl);
+    expect(normalizeBase('https://sadrmdan976-hub.github.io/hj'), kDefaultBaseUrl);
+    expect(normalizeBase('sadrmdan976-hub.github.io/hj/'), kDefaultBaseUrl);
+  });
+
   test('normalizeBase keeps https for public hosts', () {
     expect(normalizeBase('hope.example.com'), 'https://hope.example.com');
     expect(normalizeBase('https://hope.example.com/site/'), 'https://hope.example.com');

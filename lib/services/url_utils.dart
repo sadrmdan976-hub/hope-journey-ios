@@ -2,6 +2,11 @@
 /// without rebuilding; the value is stored in the platform secure storage.
 const String kDefaultBaseUrl = 'https://wide-now-piano-bars.trycloudflare.com';
 
+/// Public stable link that redirects browsers to the published site. It is
+/// not an API host, so the app resolves it to the baked-in backend instead of
+/// trying to call it directly.
+const String kStableShortUrl = 'https://sadrmdan976-hub.github.io/hj/';
+
 /// Normalizes an owner-entered platform address.
 /// Local/private addresses default to http://, public hosts to https://.
 String? normalizeBase(String raw) {
@@ -21,6 +26,10 @@ String? normalizeBase(String raw) {
         host.startsWith('10.') ||
         RegExp(r'^172\.(1[6-9]|2\d|3[0-1])\.').hasMatch(host);
     s = '${isLocal ? 'http' : 'https'}://$s';
+  }
+  if (s == kStableShortUrl ||
+      s == 'https://sadrmdan976-hub.github.io/hj') {
+    return kDefaultBaseUrl;
   }
   final uri = Uri.tryParse(s);
   if (uri == null || uri.host.isEmpty) return null;
