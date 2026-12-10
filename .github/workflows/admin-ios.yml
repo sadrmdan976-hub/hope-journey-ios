@@ -1,0 +1,63 @@
+# HOPE JOURNEY — owner-only admin shell (unsigned IPA).
+#
+# Builds admin_flutter, a small WebView shell that opens the existing
+# /admin/ console. No Apple account is required because the app is built with
+# --no-codesign; sideloading still needs the owner's own Apple ID.
+#
+# The resulting IPA is private to the owner and must never be uploaded to the
+# public site or the public download repository.
+
+name: iOS unsigned admin IPA
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build-admin-ios-unsigned:
+    name: Build unsigned admin IPA
+    runs-on: macos-15
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: admin_flutter
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.50.2
+          channel: stable
+          cache: true
+
+      - name: Get packages
+        run: flutter pub get
+
+      - name: Analyze and test
+        run: |
+          flutter analyze
+          flutter test
+
+      - name: Build unsigned app
+        run: |
+          flutter build ios --release --no-codesign \
+            --build-name=1.0.0 \
+            --build-number=${{ github.run_number }}
+
+      - name: Package unsigned IPA
+        run: |
+          set -euo pipefail
+          APP_DIR="build/ios/iphoneos"
+          rm -rf "$APP_DIR/Payload"
+          mkdir -p "$APP_DIR/Payload" build/ios/ipa
+          cp -R "$APP_DIR/Runner.app" "$APP_DIR/Payload/"
+          (cd "$APP_DIR" && zip -qry "$GITHUB_WORKSPACE/admin_flutter/build/ios/ipa/HOPE-JOURNEY-Admin-unsigned.ipa" Payload)
+          unzip -l build/ios/ipa/HOPE-JOURNEY-Admin-unsigned.ipa | head -20
+
+      - name: Upload admin IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: HOPE-JOURNEY-ios-admin-unsigned-${{ github.run_number }}
+          path: admin_flutter/build/ios/ipa/HOPE-JOURNEY-Admin-unsigned.ipa
+          if-no-files-found: error
