@@ -53,6 +53,13 @@ jobs:
           rm -rf "$APP_DIR/Payload"
           mkdir -p "$APP_DIR/Payload" build/ios/ipa
           cp -R "$APP_DIR/Runner.app" "$APP_DIR/Payload/"
+          # Unsigned package: drop any framework signature folders/profiles.
+          find "$APP_DIR/Payload/Runner.app" -type d -name _CodeSignature -prune -exec rm -rf {} +
+          find "$APP_DIR/Payload/Runner.app" -name embedded.mobileprovision -delete
+          if find "$APP_DIR/Payload/Runner.app" -name _CodeSignature | grep -q .; then
+            echo "signature directory still present" >&2
+            exit 1
+          fi
           (cd "$APP_DIR" && zip -qry "$GITHUB_WORKSPACE/build/ios/ipa/HOPE-JOURNEY-Unified-1.7.0-unsigned.ipa" Payload)
           unzip -l build/ios/ipa/HOPE-JOURNEY-Unified-1.7.0-unsigned.ipa | head -20
 
