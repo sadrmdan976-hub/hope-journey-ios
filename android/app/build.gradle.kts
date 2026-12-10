@@ -30,7 +30,7 @@ android {
         minSdk = 24
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
-        versionName = "1.5"
+        versionName = flutter.versionName
     }
 
     signingConfigs {

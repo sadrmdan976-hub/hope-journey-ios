@@ -34,7 +34,7 @@ workflows:
         script: |
           set -e
           flutter build ios --release --no-codesign \
-            --build-name=1.5 \
+            --build-name=1.6 \
             --build-number=$BUILD_NUMBER
       - name: Package unsigned IPA
         script: |
@@ -43,9 +43,9 @@ workflows:
           rm -rf "$APP_DIR/Payload"
           mkdir -p "$APP_DIR/Payload" build/ios/ipa
           cp -R "$APP_DIR/Runner.app" "$APP_DIR/Payload/"
-          rm -f build/ios/ipa/HOPE-JOURNEY-1.5-unsigned.ipa
-          (cd "$APP_DIR" && zip -qry "$CM_BUILD_DIR/build/ios/ipa/HOPE-JOURNEY-1.5-unsigned.ipa" Payload)
-          unzip -l build/ios/ipa/HOPE-JOURNEY-1.5-unsigned.ipa | head -20
+          rm -f build/ios/ipa/HOPE-JOURNEY-1.6-unsigned.ipa
+          (cd "$APP_DIR" && zip -qry "$CM_BUILD_DIR/build/ios/ipa/HOPE-JOURNEY-1.6-unsigned.ipa" Payload)
+          unzip -l build/ios/ipa/HOPE-JOURNEY-1.6-unsigned.ipa | head -20
     artifacts:
       - build/ios/ipa/*.ipa
       - /tmp/xcodebuild_logs/*.log

@@ -2,6 +2,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hope_journey_patient/services/url_utils.dart';
 
 void main() {
+  test('default backend points at the current tunnel', () {
+    expect(kDefaultBaseUrl, 'https://wide-now-piano-bars.trycloudflare.com');
+    expect(normalizeBase(kDefaultBaseUrl), kDefaultBaseUrl);
+  });
+
   test('normalizeBase keeps https for public hosts', () {
     expect(normalizeBase('hope.example.com'), 'https://hope.example.com');
     expect(normalizeBase('https://hope.example.com/site/'), 'https://hope.example.com');
@@ -18,6 +23,15 @@ void main() {
     expect(normalizeBase('ftp://example.com'), isNull);
   });
 
+  test('sameHost compares hosts but ignores paths and ports', () {
+    expect(
+      sameHost('https://a.example.com', 'https://a.example.com/site/'),
+      isTrue,
+    );
+    expect(sameHost('https://a.example.com', 'https://b.example.com'), isFalse);
+    expect(sameHost('http://127.0.0.1:8765', 'http://127.0.0.1:9000'), isTrue);
+  });
+
   test('extractSessionCookie reads hope_patient_session', () {
     expect(
       extractSessionCookie('hope_patient_session=abc123; Path=/; HttpOnly; Secure'),
@@ -25,10 +39,5 @@ void main() {
     );
     expect(extractSessionCookie('other=1'), isNull);
     expect(extractSessionCookie(null), isNull);
-  });
-
-  test('looksStable only accepts the GitHub Pages short link', () {
-    expect(looksStable('https://sadrmdan976-hub.github.io/hj/'), isTrue);
-    expect(looksStable('https://example.com/hj/'), isFalse);
   });
 }

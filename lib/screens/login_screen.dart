@@ -1,9 +1,14 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../services/api_client.dart';
 import '../services/app_state.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../widgets/owner_server_dialog.dart';
+import 'forgot_password_screen.dart';
+import 'signup_screen.dart';
 
 class LoginScreen extends StatefulWidget {
   final AppState app;
@@ -16,18 +21,16 @@ class LoginScreen extends StatefulWidget {
 class _LoginScreenState extends State<LoginScreen> {
   final _phone = TextEditingController();
   final _password = TextEditingController();
-  final _server = TextEditingController();
   final _formKey = GlobalKey<FormState>();
   bool _busy = false;
-  bool _serverBusy = false;
   bool _obscure = true;
-  bool _showServer = false;
   String? _error;
+  int _ownerTaps = 0;
+  Timer? _ownerTimer;
 
   @override
   void initState() {
     super.initState();
-    _server.text = widget.app.baseUrl;
     if (widget.app.lastError != null) _error = widget.app.lastError;
   }
 
@@ -35,7 +38,7 @@ class _LoginScreenState extends State<LoginScreen> {
   void dispose() {
     _phone.dispose();
     _password.dispose();
-    _server.dispose();
+    _ownerTimer?.cancel();
     super.dispose();
   }
 
@@ -50,46 +53,33 @@ class _LoginScreenState extends State<LoginScreen> {
     } on ApiException catch (e) {
       setState(() => _error = e.message);
     } catch (_) {
-      setState(() => _error = 'تعذّر الاتصال بالمنصة — تحقق من الشبكة أو عنوان الخادم.');
+      setState(() => _error = 'تعذّر الاتصال بالمنصة — تحقق من الإنترنت وحاول مجددًا.');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
 
-  Future<void> _saveServer() async {
-    setState(() {
-      _serverBusy = true;
-      _error = null;
-    });
-    final ok = await widget.app.setServer(_server.text);
-    if (!mounted) return;
-    setState(() {
-      _serverBusy = false;
-      if (!ok) _error = widget.app.lastError;
-      _server.text = widget.app.baseUrl;
-    });
-    if (ok) {
-      _snack('تم الاتصال بالمنصة');
+  void _tapOwner() {
+    _ownerTimer?.cancel();
+    _ownerTaps++;
+    _ownerTimer = Timer(const Duration(seconds: 2), () => _ownerTaps = 0);
+    if (_ownerTaps >= 7) {
+      _ownerTaps = 0;
+      _ownerTimer?.cancel();
+      showOwnerServerDialog(context, widget.app);
     }
   }
 
-  Future<void> _stable() async {
-    setState(() {
-      _serverBusy = true;
-      _error = null;
-    });
-    final ok = await widget.app.useStableLink();
-    if (!mounted) return;
-    setState(() {
-      _serverBusy = false;
-      if (!ok) _error = widget.app.lastError;
-      _server.text = widget.app.baseUrl;
-    });
-    if (ok) _snack('تم ضبط الرابط الثابت');
+  void _openSignup() {
+    Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => SignupScreen(app: widget.app)),
+    );
   }
 
-  void _snack(String text) {
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+  void _openForgot() {
+    Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => ForgotPasswordScreen(app: widget.app)),
+    );
   }
 
   @override
@@ -114,16 +104,27 @@ class _LoginScreenState extends State<LoginScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      const Center(child: HopeLogo()),
+                      GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: _tapOwner,
+                        child: const Center(child: HopeLogo()),
+                      ),
                       const SizedBox(height: 22),
-                      const Text('رحلة أمل',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                              color: kBlue, fontSize: 32, fontWeight: FontWeight.w800)),
+                      GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: _tapOwner,
+                        child: const Text('رحلة أمل',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                                color: kBlue,
+                                fontSize: 32,
+                                fontWeight: FontWeight.w800)),
+                      ),
                       const SizedBox(height: 4),
                       const Text('HOPE JOURNEY',
                           textAlign: TextAlign.center,
-                          style: TextStyle(color: kMuted2, fontSize: 11, letterSpacing: 4)),
+                          style: TextStyle(
+                              color: kMuted2, fontSize: 11, letterSpacing: 4)),
                       const SizedBox(height: 20),
                       Text('أهلًا بعودتك',
                           textAlign: TextAlign.center,
@@ -148,7 +149,8 @@ class _LoginScreenState extends State<LoginScreen> {
                               decoration: const InputDecoration(
                                 labelText: 'رقم الهاتف',
                                 hintText: '09xxxxxxxx',
-                                prefixIcon: Icon(Icons.phone_iphone_rounded, color: kMuted2),
+                                prefixIcon:
+                                    Icon(Icons.phone_iphone_rounded, color: kMuted2),
                               ),
                               validator: (v) =>
                                   (v == null || v.trim().isEmpty) ? 'أدخل رقم الهاتف' : null,
@@ -162,7 +164,8 @@ class _LoginScreenState extends State<LoginScreen> {
                               onFieldSubmitted: (_) => _login(),
                               decoration: InputDecoration(
                                 labelText: 'كلمة المرور',
-                                prefixIcon: const Icon(Icons.lock_outline_rounded, color: kMuted2),
+                                prefixIcon:
+                                    const Icon(Icons.lock_outline_rounded, color: kMuted2),
                                 suffixIcon: IconButton(
                                   onPressed: () => setState(() => _obscure = !_obscure),
                                   icon: Icon(
@@ -201,77 +204,34 @@ class _LoginScreenState extends State<LoginScreen> {
                                     )
                                   : const Text('تسجيل الدخول'),
                             ),
-                            const SizedBox(height: 8),
-                            TextButton(
-                              onPressed: () => setState(() => _showServer = !_showServer),
-                              child: Text(
-                                _showServer ? 'إخفاء إعداد الاتصال' : 'إعداد الاتصال بالمنصة',
-                                style: const TextStyle(color: kBlue, fontSize: 12.5),
+                            const SizedBox(height: 4),
+                            Align(
+                              alignment: AlignmentDirectional.centerEnd,
+                              child: TextButton(
+                                onPressed: _busy ? null : _openForgot,
+                                child: const Text('نسيت كلمة المرور؟',
+                                    style: TextStyle(color: kBlue, fontSize: 12.5)),
                               ),
                             ),
                           ],
                         ),
                       ),
-                      if (_showServer) ...[
-                        const SizedBox(height: 12),
-                        HopeCard(
-                          padding: const EdgeInsets.all(16),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              Text('عنوان المنصة',
-                                  style: mutedStyle(size: 12, color: kMuted)),
-                              const SizedBox(height: 8),
-                              TextField(
-                                controller: _server,
-                                keyboardType: TextInputType.url,
-                                textDirection: TextDirection.ltr,
-                                decoration: const InputDecoration(
-                                  hintText: 'https://your-server.example',
-                                  isDense: true,
-                                ),
-                              ),
-                              const SizedBox(height: 10),
-                              Row(
-                                children: [
-                                  Expanded(
-                                    child: OutlinedButton(
-                                      onPressed: _serverBusy ? null : _stable,
-                                      child: _serverBusy
-                                          ? const SizedBox(
-                                              width: 16,
-                                              height: 16,
-                                              child: CircularProgressIndicator(
-                                                  strokeWidth: 2, color: kBlue),
-                                            )
-                                          : const Text('الرابط الثابت'),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 10),
-                                  Expanded(
-                                    child: FilledButton(
-                                      onPressed: _serverBusy ? null : _saveServer,
-                                      child: const Text('حفظ واختبار'),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 8),
-                              Text(
-                                'الرابط الثابت يحوّل تلقائيًا إلى النشر العام الحالي. '
-                                'على شبكة محلية استخدم عنوان الخادم مثل http://192.168.1.103:8090.',
-                                style: mutedStyle(size: 11.5, color: kMuted2),
-                              ),
-                            ],
-                          ),
+                      const SizedBox(height: 12),
+                      OutlinedButton.icon(
+                        onPressed: _busy ? null : _openSignup,
+                        icon: const Icon(Icons.person_add_alt_1_rounded,
+                            color: kBlue, size: 19),
+                        label: const Text('إنشاء حساب جديد',
+                            style: TextStyle(color: kBlue)),
+                        style: OutlinedButton.styleFrom(
+                          side: const BorderSide(color: kLine),
+                          padding: const EdgeInsets.symmetric(vertical: 14),
                         ),
-                      ],
-                      const SizedBox(height: 18),
-                      Text(
-                        'لإنشاء حساب جديد تواصل مع الإدارة المركزية بعد تجهيز حسابك.',
-                        textAlign: TextAlign.center,
-                        style: mutedStyle(size: 11.5, color: kMuted2),
                       ),
+                      const SizedBox(height: 18),
+                      Text('رحلة أمل · الإصدار 1.6',
+                          textAlign: TextAlign.center,
+                          style: mutedStyle(size: 11, color: kMuted2)),
                     ],
                   ),
                 ),

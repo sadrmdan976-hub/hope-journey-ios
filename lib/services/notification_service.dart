@@ -1,5 +1,7 @@
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
+import 'notification_intent.dart';
+
 class NotificationService {
   static final NotificationService instance = NotificationService._();
   NotificationService._();
@@ -10,6 +12,10 @@ class NotificationService {
   final FlutterLocalNotificationsPlugin _plugin = FlutterLocalNotificationsPlugin();
   bool _initialized = false;
 
+  /// Called when the patient taps a notification (foreground, background or
+  /// cold start). The payload is decoded by [AppState.handleNotificationPayload].
+  void Function(String? payload)? onTap;
+
   Future<void> init() async {
     if (_initialized) return;
     const android = AndroidInitializationSettings('@drawable/ic_stat_hope');
@@ -19,7 +25,18 @@ class NotificationService {
       requestSoundPermission: false,
     );
     const settings = InitializationSettings(android: android, iOS: darwin, macOS: darwin);
-    await _plugin.initialize(settings: settings);
+    await _plugin.initialize(
+      settings: settings,
+      onDidReceiveNotificationResponse: (response) => onTap?.call(response.payload),
+    );
+    final launch = await _plugin.getNotificationAppLaunchDetails();
+    if (launch?.didNotificationLaunchApp == true) {
+      final payload = launch?.notificationResponse?.payload;
+      if (payload != null) {
+        // Delay until the first frame so the callback can update AppState.
+        Future<void>(() => onTap?.call(payload));
+      }
+    }
     final androidPlugin =
         _plugin.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
     await androidPlugin?.createNotificationChannel(
@@ -67,16 +84,32 @@ class NotificationService {
     required int id,
     required String title,
     required String body,
+    String refId = '',
   }) {
-    return _show(id, title, body, chatChannelId, high: true);
+    return _show(
+      id,
+      title,
+      body,
+      chatChannelId,
+      high: true,
+      intent: NotificationIntent(NotificationTarget.chat, refId: refId),
+    );
   }
 
   Future<void> showUpdate({
     required int id,
     required String title,
     required String body,
+    NotificationIntent? intent,
   }) {
-    return _show(id, title, body, updatesChannelId, high: false);
+    return _show(
+      id,
+      title,
+      body,
+      updatesChannelId,
+      high: false,
+      intent: intent ?? const NotificationIntent(NotificationTarget.notifications),
+    );
   }
 
   Future<void> _show(
@@ -85,6 +118,7 @@ class NotificationService {
     String body,
     String channelId, {
     required bool high,
+    required NotificationIntent intent,
   }) async {
     if (!_initialized) await init();
     final details = NotificationDetails(
@@ -95,7 +129,6 @@ class NotificationService {
         importance: high ? Importance.high : Importance.defaultImportance,
         priority: high ? Priority.high : Priority.defaultPriority,
         styleInformation: BigTextStyleInformation(body),
-        actions: const <AndroidNotificationAction>[],
       ),
       iOS: const DarwinNotificationDetails(
         presentAlert: true,
@@ -108,7 +141,7 @@ class NotificationService {
       title: title,
       body: body,
       notificationDetails: details,
-      payload: high ? 'chat' : 'updates',
+      payload: encodeNotificationPayload(intent),
     );
   }
 }

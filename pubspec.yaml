@@ -1,7 +1,7 @@
 name: hope_journey_patient
 description: تطبيق رحلة أمل للمريض — Flutter (Android/iOS)
 publish_to: 'none'
-version: 1.5.0+7
+version: 1.6.0+8
 
 environment:
   sdk: '>=3.12.0 <4.0.0'
@@ -18,6 +18,7 @@ dependencies:
   flutter_local_notifications: ^23.0.4
   material_ui: ^1.13.0
   cupertino_ui: ^1.1.8
+  flutter_secure_storage: ^11.2.0
 
 dev_dependencies:
   flutter_test:

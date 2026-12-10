@@ -1,8 +1,8 @@
-import 'package:http/http.dart' as http;
+/// Backend baked into the app. Owners can change it from the hidden gesture
+/// without rebuilding; the value is stored in the platform secure storage.
+const String kDefaultBaseUrl = 'https://wide-now-piano-bars.trycloudflare.com';
 
-const String kStableUrl = 'https://sadrmdan976-hub.github.io/hj/';
-
-/// Normalizes a user-entered platform address.
+/// Normalizes an owner-entered platform address.
 /// Local/private addresses default to http://, public hosts to https://.
 String? normalizeBase(String raw) {
   var s = raw.trim();
@@ -36,12 +36,6 @@ String? normalizeBase(String raw) {
   return '${uri.scheme}://${uri.host}$port$path';
 }
 
-bool looksStable(String raw) {
-  final uri = Uri.tryParse(raw);
-  if (uri == null || uri.host.isEmpty) return false;
-  return uri.host.toLowerCase().endsWith('.github.io') && uri.path.contains('/hj');
-}
-
 bool sameHost(String a, String b) {
   try {
     return Uri.parse(a).host.toLowerCase() == Uri.parse(b).host.toLowerCase();
@@ -55,30 +49,4 @@ String? extractSessionCookie(String? setCookie) {
   final match = RegExp(r'hope_patient_session=([^;,\s]+)').firstMatch(setCookie);
   if (match == null) return null;
   return 'hope_patient_session=${match.group(1)}';
-}
-
-/// Resolves the public GitHub Pages short link to the current tunnel origin.
-/// The stable page redirects with location.replace("https://host/site/").
-Future<String?> resolveStableUrl({http.Client? client}) async {
-  final c = client ?? http.Client();
-  try {
-    final res = await c
-        .get(Uri.parse(kStableUrl), headers: {'User-Agent': 'HopeJourney-Flutter/1.5'})
-        .timeout(const Duration(seconds: 12));
-    if (res.statusCode != 200) return null;
-    final body = res.body;
-    final js = RegExp(r'''location\.replace\(\s*["']([^"']+)["']''', caseSensitive: false)
-        .firstMatch(body);
-    final meta = RegExp(
-      r'''http-equiv=["']refresh["'][^>]*content=["'][^"']*url=([^"'>\s]+)''',
-      caseSensitive: false,
-    ).firstMatch(body);
-    final raw = js?.group(1) ?? meta?.group(1);
-    if (raw == null) return null;
-    return normalizeBase(raw);
-  } catch (_) {
-    return null;
-  } finally {
-    if (client == null) c.close();
-  }
 }

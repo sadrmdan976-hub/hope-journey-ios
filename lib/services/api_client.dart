@@ -38,7 +38,7 @@ class ApiClient {
   Map<String, String> _headers({bool json = true, bool withAuth = true}) {
     final h = <String, String>{
       'Accept': 'application/json',
-      'User-Agent': 'HopeJourney-Flutter/1.5',
+      'User-Agent': 'HopeJourney-Flutter/1.6',
     };
     if (json) h['Content-Type'] = 'application/json; charset=utf-8';
     if (withAuth) {
@@ -116,18 +116,95 @@ class ApiClient {
         )
         .timeout(const Duration(seconds: 30));
     final data = await _decode(res);
+    return _acceptSession(res, data);
+  }
+
+  Future<Patient> register({
+    required String name,
+    required String phone,
+    required String city,
+    required String email,
+    required String role,
+    required String password,
+    required bool consent,
+    String emailCode = '',
+  }) async {
+    final res = await _http
+        .post(
+          _uri('/api/register'),
+          headers: _headers(json: true, withAuth: false),
+          body: jsonEncode({
+            'name': name,
+            'phone': phone,
+            'city': city,
+            'email': email,
+            'role': role,
+            'password': password,
+            'consent': consent,
+            if (emailCode.isNotEmpty) 'emailCode': emailCode,
+          }),
+        )
+        .timeout(const Duration(seconds: 30));
+    final data = await _decode(res);
+    return _acceptSession(res, data);
+  }
+
+  Patient _acceptSession(http.Response res, Map<String, dynamic> data) {
     final patientJson = data['patient'];
     if (patientJson is! Map<String, dynamic>) {
       throw ApiException('بيانات الدخول غير صالحة', 401);
     }
     final newCookie = extractSessionCookie(res.headers['set-cookie']);
     if (newCookie == null) {
-      throw ApiException('لم يصل جلسة الدخول من الخادم', 500);
+      throw ApiException('لم تصل جلسة الدخول من الخادم', 500);
     }
     cookie = newCookie;
     csrfToken = (data['csrfToken'] ?? '').toString();
     return Patient.fromJson(patientJson);
   }
+
+  Future<Map<String, dynamic>> emailStatus() =>
+      getJson('/api/email/status');
+
+  Future<Map<String, dynamic>> sendEmailCode({
+    required String email,
+    required String purpose,
+    String name = '',
+  }) {
+    return postJson(
+      '/api/email/code',
+      {'email': email, 'purpose': purpose, 'name': name},
+      auth: false,
+    );
+  }
+
+  Future<Map<String, dynamic>> forgotPassword(String email) {
+    return postJson(
+      '/api/patient/password/forgot',
+      {'email': email},
+      auth: false,
+    );
+  }
+
+  Future<Map<String, dynamic>> resetPassword({
+    required String email,
+    required String code,
+    required String newPassword,
+  }) {
+    return postJson(
+      '/api/patient/password/reset',
+      {'email': email, 'code': code, 'newPassword': newPassword},
+      auth: false,
+    );
+  }
+
+  Future<Map<String, dynamic>> caseFile() => getJson('/api/patient/case');
+
+  Future<Map<String, dynamic>> saveCase(Map<String, dynamic> values) {
+    return postJson('/api/patient/case', values);
+  }
+
+  Future<Map<String, dynamic>> requests() => getJson('/api/requests');
 
   Future<Patient> session() async {
     final data = await getJson('/api/patient/session');
@@ -163,7 +240,7 @@ class ApiClient {
     final req = http.Request('POST', _uri('/api/documents/upload'));
     req.headers.addAll({
       'Accept': 'application/json',
-      'User-Agent': 'HopeJourney-Flutter/1.5',
+      'User-Agent': 'HopeJourney-Flutter/1.6',
       'Content-Type': 'image/jpeg',
       'Cookie': cookie!,
       'X-CSRF-Token': csrfToken!,

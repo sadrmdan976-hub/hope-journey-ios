@@ -4,6 +4,9 @@ import '../services/api_client.dart';
 import '../services/app_state.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../widgets/owner_server_dialog.dart';
+import 'case_screen.dart';
+import 'notifications_screen.dart';
 
 class ProfileScreen extends StatefulWidget {
   final AppState app;
@@ -22,6 +25,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
   bool _saving = false;
   bool _notifOn = false;
   String? _error;
+  int _versionTaps = 0;
+  DateTime? _firstVersionTap;
 
   @override
   void initState() {
@@ -86,10 +91,32 @@ class _ProfileScreenState extends State<ProfileScreen> {
     }
   }
 
-  Future<void> _refreshLink() async {
-    final ok = await widget.app.useStableLink();
-    if (!mounted) return;
-    _snack(ok ? 'تم تحديث عنوان المنصة' : (widget.app.lastError ?? 'تعذّر التحديث'));
+  void _tapVersion() {
+    final now = DateTime.now();
+    final first = _firstVersionTap;
+    if (first == null || now.difference(first) > const Duration(seconds: 4)) {
+      _firstVersionTap = now;
+      _versionTaps = 0;
+    }
+    _versionTaps++;
+    if (_versionTaps >= 7) {
+      _versionTaps = 0;
+      _firstVersionTap = null;
+      showOwnerServerDialog(context, widget.app);
+    }
+  }
+
+  Future<void> _openNotifications() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => NotificationsScreen(app: widget.app)),
+    );
+    if (mounted) widget.app.refreshUnread();
+  }
+
+  Future<void> _openCase() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => CaseScreen(app: widget.app)),
+    );
   }
 
   Future<void> _logout() async {
@@ -156,6 +183,43 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     ),
                   ),
                   StatusPill(label: p?.role ?? 'مريض', color: kBlue),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 16),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 20),
+            child: HopeCard(
+              child: Column(
+                children: [
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.folder_shared_outlined, color: kBlue),
+                    title: const Text('الملف الطبي',
+                        style: TextStyle(color: kText, fontSize: 13.5)),
+                    subtitle: Text('البيانات الصحية والمستشفيات والطوارئ',
+                        style: mutedStyle(size: 11, color: kMuted2)),
+                    trailing: const Icon(Icons.chevron_left_rounded, color: kMuted2),
+                    onTap: _openCase,
+                  ),
+                  const Divider(),
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: Badge(
+                      isLabelVisible: widget.app.unreadNotifications > 0,
+                      label: Text('${widget.app.unreadNotifications}'),
+                      backgroundColor: kGold,
+                      textColor: const Color(0xFF1A1204),
+                      child: const Icon(Icons.notifications_none_rounded, color: kBlue),
+                    ),
+                    title: const Text('الإشعارات',
+                        style: TextStyle(color: kText, fontSize: 13.5)),
+                    subtitle: Text('عرض كل التنبيهات وتحديد المقروء',
+                        style: mutedStyle(size: 11, color: kMuted2)),
+                    trailing: const Icon(Icons.chevron_left_rounded, color: kMuted2),
+                    onTap: _openNotifications,
+                  ),
                 ],
               ),
             ),
@@ -236,38 +300,17 @@ class _ProfileScreenState extends State<ProfileScreen> {
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 20),
             child: HopeCard(
-              child: Column(
-                children: [
-                  SwitchListTile.adaptive(
-                    contentPadding: EdgeInsets.zero,
-                    activeThumbColor: kBlue,
-                    value: _notifOn,
-                    onChanged: _toggleNotifications,
-                    title: const Text('الإشعارات',
-                        style: TextStyle(color: kText, fontSize: 14)),
-                    subtitle: Text(
-                      'تنبيهات الرسائل وتحديثات الطلبات أثناء فتح التطبيق',
-                      style: mutedStyle(size: 11.5, color: kMuted2),
-                    ),
-                  ),
-                  const Divider(),
-                  ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    leading: const Icon(Icons.cloud_outlined, color: kMuted2),
-                    title: Text('عنوان المنصة',
-                        style: mutedStyle(size: 13, color: kText)),
-                    subtitle: Text(
-                      widget.app.baseUrl.isEmpty ? 'غير مضبوط' : widget.app.baseUrl,
-                      style: mutedStyle(size: 11, color: kMuted2),
-                      textDirection: TextDirection.ltr,
-                    ),
-                    trailing: IconButton(
-                      tooltip: 'تحديث الرابط الثابت',
-                      onPressed: _refreshLink,
-                      icon: const Icon(Icons.refresh_rounded, color: kBlue),
-                    ),
-                  ),
-                ],
+              child: SwitchListTile.adaptive(
+                contentPadding: EdgeInsets.zero,
+                activeThumbColor: kBlue,
+                value: _notifOn,
+                onChanged: _toggleNotifications,
+                title: const Text('الإشعارات',
+                    style: TextStyle(color: kText, fontSize: 14)),
+                subtitle: Text(
+                  'تنبيهات الرسائل وتحديثات الطلبات أثناء فتح التطبيق',
+                  style: mutedStyle(size: 11.5, color: kMuted2),
+                ),
               ),
             ),
           ),
@@ -283,8 +326,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
           ),
           const SizedBox(height: 14),
           Center(
-            child: Text('رحلة أمل · الإصدار 1.5',
-                style: mutedStyle(size: 11, color: kMuted2)),
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: _tapVersion,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                child: Text('رحلة أمل · الإصدار 1.6',
+                    style: mutedStyle(size: 11, color: kMuted2)),
+              ),
+            ),
           ),
         ],
       ),

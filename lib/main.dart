@@ -10,6 +10,9 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
 
+  final app = AppState();
+  NotificationService.instance.onTap = app.handleNotificationPayload;
+
   try {
     await NotificationService.instance.init();
   } catch (_) {
@@ -21,5 +24,5 @@ Future<void> main() async {
     await FcmService.initializeIfConfigured();
   } catch (_) {}
 
-  runApp(HopeApp(app: AppState()));
+  runApp(HopeApp(app: app));
 }

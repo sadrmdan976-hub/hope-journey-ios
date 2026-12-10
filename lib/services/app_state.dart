@@ -5,32 +5,48 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/patient.dart';
 import 'api_client.dart';
+import 'notification_intent.dart';
 import 'notification_service.dart';
+import 'secure_store.dart';
 import 'url_utils.dart';
 
 enum AuthStatus { loading, loggedOut, loggedIn }
 
 class AppState extends ChangeNotifier {
-  AppState({NotificationService? notifications})
-      : notifications = notifications ?? NotificationService.instance;
+  AppState({
+    NotificationService? notifications,
+    ApiClient? api,
+    SecureStore? store,
+    this.permissionRequester,
+    this.autoPoll = true,
+  })  : notifications = notifications ?? NotificationService.instance,
+        api = api ?? ApiClient(),
+        secure = store ?? FlutterSecureStore();
 
-  final ApiClient api = ApiClient();
+  final ApiClient api;
   final NotificationService notifications;
+  final SecureStore secure;
+  final Future<bool> Function()? permissionRequester;
+  final bool autoPoll;
 
   SharedPreferences? _prefs;
   AuthStatus status = AuthStatus.loading;
   Patient? patient;
-  String baseUrl = '';
+  String baseUrl = kDefaultBaseUrl;
   String? lastError;
   int unreadNotifications = 0;
   int unreadChat = 0;
   bool chatOpen = false;
 
+  /// A notification tap waiting to be consumed by the shell.
+  final ValueNotifier<NotificationIntent?> notificationIntent =
+      ValueNotifier<NotificationIntent?>(null);
+
   Timer? _pollTimer;
   bool _polling = false;
   bool _foreground = true;
 
-  static const String _kBase = 'base_url';
+  static const String _kBase = 'server_base_url';
   static const String _kCookie = 'session_cookie';
   static const String _kCsrf = 'csrf_token';
   static const String _kNotifLast = 'notif_last_id';
@@ -41,25 +57,11 @@ class AppState extends ChangeNotifier {
 
   Future<void> bootstrap() async {
     _prefs = await SharedPreferences.getInstance();
-    baseUrl = _prefs?.getString(_kBase) ?? '';
-    api.cookie = _prefs?.getString(_kCookie);
-    api.csrfToken = _prefs?.getString(_kCsrf);
-
-    if (baseUrl.isEmpty) {
-      final resolved = await resolveStableUrl();
-      if (resolved != null) {
-        baseUrl = resolved;
-        await _saveBase(resolved);
-      } else {
-        lastError = 'تعذّر الوصول إلى الرابط الثابت. أدخل عنوان المنصة يدويًا.';
-      }
-    }
-    if (baseUrl.isEmpty) {
-      status = AuthStatus.loggedOut;
-      notifyListeners();
-      return;
-    }
+    baseUrl = (await secure.read(_kBase))?.trim() ?? '';
+    if (baseUrl.isEmpty) baseUrl = kDefaultBaseUrl;
     api.baseUrl = baseUrl;
+    api.cookie = await secure.read(_kCookie);
+    api.csrfToken = await secure.read(_kCsrf);
 
     final cookie = api.cookie;
     if (cookie == null || cookie.isEmpty) {
@@ -89,18 +91,44 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> login(String phone, String password) async {
-    if (baseUrl.isEmpty) {
-      throw ApiException('أدخل عنوان المنصة أو استخدم الرابط الثابت أولًا', 0);
-    }
     api.baseUrl = baseUrl;
     lastError = null;
     final p = await api.login(phone.trim(), password);
+    await _completeAuth(p);
+  }
+
+  Future<void> register({
+    required String name,
+    required String phone,
+    required String city,
+    required String email,
+    required String role,
+    required String password,
+    required bool consent,
+    String emailCode = '',
+  }) async {
+    api.baseUrl = baseUrl;
+    lastError = null;
+    final p = await api.register(
+      name: name,
+      phone: phone,
+      city: city,
+      email: email,
+      role: role,
+      password: password,
+      consent: consent,
+      emailCode: emailCode,
+    );
+    await _completeAuth(p);
+  }
+
+  Future<void> _completeAuth(Patient p) async {
     patient = p;
     await _saveSession();
     status = AuthStatus.loggedIn;
     lastError = null;
     notifyListeners();
-    await notifications.requestPermissions();
+    await (permissionRequester?.call() ?? notifications.requestPermissions());
     startPolling();
   }
 
@@ -112,14 +140,16 @@ class AppState extends ChangeNotifier {
     patient = null;
     unreadChat = 0;
     unreadNotifications = 0;
+    notificationIntent.value = null;
     status = AuthStatus.loggedOut;
     notifyListeners();
   }
 
+  /// Owner-only: changes the backend address and stores it securely.
   Future<bool> setServer(String raw) async {
     final norm = normalizeBase(raw);
     if (norm == null) {
-      lastError = 'عنوان غير صالح — مثال: http://192.168.1.103:8090';
+      lastError = 'عنوان غير صالح — مثال: https://example.trycloudflare.com';
       notifyListeners();
       return false;
     }
@@ -129,35 +159,22 @@ class AppState extends ChangeNotifier {
       notifyListeners();
       return false;
     }
-    if (baseUrl.isNotEmpty && !sameHost(baseUrl, norm)) {
+    final hostChanged = baseUrl.isNotEmpty && !sameHost(baseUrl, norm);
+    if (hostChanged) {
+      _pollTimer?.cancel();
+      _pollTimer = null;
       await _clearSession();
+      patient = null;
+      unreadChat = 0;
+      unreadNotifications = 0;
+      status = AuthStatus.loggedOut;
     }
     baseUrl = norm;
     api.baseUrl = norm;
-    await _saveBase(norm);
+    await secure.write(_kBase, norm);
     lastError = null;
     notifyListeners();
     return true;
-  }
-
-  Future<bool> useStableLink() async {
-    final resolved = await resolveStableUrl();
-    if (resolved == null) {
-      lastError = 'تعذّر قراءة الرابط الثابت — تحقق من الإنترنت.';
-      notifyListeners();
-      return false;
-    }
-    return setServer(resolved);
-  }
-
-  Future<void> refreshPatient() async {
-    try {
-      patient = await api.session();
-      await _saveSession();
-      notifyListeners();
-    } on ApiException catch (e) {
-      if (e.unauthorized) await _expireSession();
-    }
   }
 
   Future<void> saveProfile({
@@ -170,6 +187,43 @@ class AppState extends ChangeNotifier {
     if (p is Map<String, dynamic>) {
       patient = Patient.fromJson(p);
       notifyListeners();
+    }
+  }
+
+  Future<Map<String, dynamic>> loadCase() => api.caseFile();
+
+  Future<Map<String, dynamic>> saveCase(Map<String, dynamic> values) async {
+    final data = await api.saveCase(values);
+    notifyListeners();
+    return data;
+  }
+
+  Future<void> markNotificationRead({int? id, bool all = false}) async {
+    try {
+      final data = await api.markNotificationsRead(id: id, all: all);
+      unreadNotifications = (data['unread'] as num?)?.toInt() ?? unreadNotifications;
+      notifyListeners();
+    } on ApiException catch (e) {
+      if (e.unauthorized) await _expireSession();
+      rethrow;
+    }
+  }
+
+  void openNotification(NotificationIntent? intent) {
+    if (intent != null) notificationIntent.value = intent;
+  }
+
+  void handleNotificationPayload(String? payload) {
+    openNotification(decodeNotificationPayload(payload));
+  }
+
+  Future<void> refreshPatient() async {
+    try {
+      patient = await api.session();
+      await _saveSession();
+      notifyListeners();
+    } on ApiException catch (e) {
+      if (e.unauthorized) await _expireSession();
     }
   }
 
@@ -207,7 +261,7 @@ class AppState extends ChangeNotifier {
   void startPolling() {
     _pollTimer?.cancel();
     _pollTimer = null;
-    if (status != AuthStatus.loggedIn || !_foreground) return;
+    if (!autoPoll || status != AuthStatus.loggedIn || !_foreground) return;
     _pollTimer = Timer.periodic(const Duration(seconds: 25), (_) => pollNotifications());
     Timer(const Duration(seconds: 2), pollNotifications);
   }
@@ -237,6 +291,7 @@ class AppState extends ChangeNotifier {
             id: 9001,
             title: 'رسالة من الإدارة المركزية',
             body: body.length > 180 ? '${body.substring(0, 179)}…' : body,
+            refId: (chat['lastId'] ?? '').toString(),
           );
         }
         await prefs.setString(_kChatAt, at);
@@ -266,6 +321,7 @@ class AppState extends ChangeNotifier {
                 id: 9200 + (id % 100),
                 title: (item['title'] ?? 'تحديث جديد').toString(),
                 body: (item['body'] ?? '').toString(),
+                intent: NotificationIntent.fromNotification(item),
               );
             }
           }
@@ -291,20 +347,16 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> _saveBase(String value) async {
-    await _prefs?.setString(_kBase, value);
-  }
-
   Future<void> _saveSession() async {
-    if (api.cookie != null) await _prefs?.setString(_kCookie, api.cookie!);
-    if (api.csrfToken != null) await _prefs?.setString(_kCsrf, api.csrfToken!);
+    if (api.cookie != null) await secure.write(_kCookie, api.cookie!);
+    if (api.csrfToken != null) await secure.write(_kCsrf, api.csrfToken!);
   }
 
   Future<void> _clearSession() async {
     api.cookie = null;
     api.csrfToken = null;
-    await _prefs?.remove(_kCookie);
-    await _prefs?.remove(_kCsrf);
+    await secure.delete(_kCookie);
+    await secure.delete(_kCsrf);
     await _prefs?.remove(_kChatAt);
     await _prefs?.remove(_kChatUnread);
     await _prefs?.remove(_kNotifLast);
@@ -313,6 +365,7 @@ class AppState extends ChangeNotifier {
   @override
   void dispose() {
     _pollTimer?.cancel();
+    notificationIntent.dispose();
     api.close();
     super.dispose();
   }

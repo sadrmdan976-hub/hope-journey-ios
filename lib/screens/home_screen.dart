@@ -6,12 +6,19 @@ import '../services/api_client.dart';
 import '../services/app_state.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import 'notifications_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   final AppState app;
   final ValueChanged<int> onNavigate;
+  final ValueNotifier<String?> focusRequestId;
 
-  const HomeScreen({super.key, required this.app, required this.onNavigate});
+  const HomeScreen({
+    super.key,
+    required this.app,
+    required this.onNavigate,
+    required this.focusRequestId,
+  });
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -22,12 +29,112 @@ class _HomeScreenState extends State<HomeScreen> {
   String? _error;
   List<RequestItem> _requests = [];
   List<DocumentItem> _documents = [];
-  int _unread = 0;
 
   @override
   void initState() {
     super.initState();
-    _load();
+    widget.focusRequestId.addListener(_onFocusRequest);
+    _load().then((_) => _onFocusRequest());
+  }
+
+  @override
+  void dispose() {
+    widget.focusRequestId.removeListener(_onFocusRequest);
+    super.dispose();
+  }
+
+  void _onFocusRequest() {
+    final id = widget.focusRequestId.value;
+    if (id == null || id.isEmpty || !mounted) return;
+    widget.focusRequestId.value = null;
+    for (final r in _requests) {
+      if (r.id == id) {
+        _showRequest(r);
+        return;
+      }
+    }
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('لم يعد هذا الطلب موجودًا في قائمتك')),
+    );
+  }
+
+  Future<void> _openNotifications() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => NotificationsScreen(app: widget.app)),
+    );
+    if (mounted) _load();
+  }
+
+  void _showRequest(RequestItem r) {
+    final color = requestStatusColor(r.status);
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: kCard,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 18, 20, 22),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(r.title,
+                        style: const TextStyle(
+                            color: kText,
+                            fontSize: 17,
+                            fontWeight: FontWeight.w700)),
+                  ),
+                  StatusPill(label: r.statusLabel, color: color),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Text('${r.kindLabel} · ${r.id}',
+                  style: mutedStyle(size: 11.5, color: kMuted2),
+                  textDirection: TextDirection.ltr),
+              const SizedBox(height: 14),
+              if (r.service.isNotEmpty) _detailRow('الخدمة', r.service),
+              if (r.center.isNotEmpty) _detailRow('المركز', r.center),
+              if (r.date.isNotEmpty) _detailRow('التاريخ', r.date),
+              if (r.slot.isNotEmpty) _detailRow('الفترة', r.slot),
+              if (r.type.isNotEmpty) _detailRow('نوع الدعم', r.type),
+              if (r.priority.isNotEmpty) _detailRow('الأولوية', r.priority),
+              if (r.description.isNotEmpty) _detailRow('التفاصيل', r.description),
+              _detailRow('تاريخ الإنشاء', r.shortDate),
+              const SizedBox(height: 10),
+              OutlinedButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('إغلاق'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _detailRow(String label, String value) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 9),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 92,
+            child: Text(label, style: mutedStyle(size: 12, color: kMuted2)),
+          ),
+          Expanded(
+            child: Text(value,
+                style: const TextStyle(color: kText, fontSize: 12.5)),
+          ),
+        ],
+      ),
+    );
   }
 
   Future<void> _load() async {
@@ -49,7 +156,6 @@ class _HomeScreenState extends State<HomeScreen> {
         _documents = docs is List
             ? docs.whereType<Map>().map((e) => DocumentItem.fromJson(Map<String, dynamic>.from(e))).toList()
             : [];
-        _unread = (reqData['unreadNotifications'] as num?)?.toInt() ?? 0;
         _loading = false;
       });
     } on ApiException catch (e) {
@@ -95,12 +201,32 @@ class _HomeScreenState extends State<HomeScreen> {
               subtitle: _openCount > 0
                   ? 'لديك $_openCount طلب قيد المتابعة'
                   : 'متابعة رحلتك مع رحلة أمل',
-              trailing: CircleAvatar(
-                radius: 24,
-                backgroundColor: kBlueStrong.withValues(alpha: 0.3),
-                child: Text(initial,
-                    style: const TextStyle(
-                        color: kBlue, fontWeight: FontWeight.w700, fontSize: 18)),
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  IconButton(
+                    tooltip: 'الإشعارات',
+                    onPressed: _openNotifications,
+                    icon: Badge(
+                      isLabelVisible: widget.app.unreadNotifications > 0,
+                      label: Text('${widget.app.unreadNotifications}'),
+                      backgroundColor: kGold,
+                      textColor: const Color(0xFF1A1204),
+                      child: const Icon(Icons.notifications_none_rounded,
+                          color: kText, size: 24),
+                    ),
+                  ),
+                  const SizedBox(width: 2),
+                  CircleAvatar(
+                    radius: 22,
+                    backgroundColor: kBlueStrong.withValues(alpha: 0.3),
+                    child: Text(initial,
+                        style: const TextStyle(
+                            color: kBlue,
+                            fontWeight: FontWeight.w700,
+                            fontSize: 17)),
+                  ),
+                ],
               ),
             ),
             Padding(
@@ -112,8 +238,10 @@ class _HomeScreenState extends State<HomeScreen> {
                   Text('متصلة بالمنظومة',
                       style: mutedStyle(size: 11.5, color: const Color(0xFF69D39A))),
                   const Spacer(),
-                  if (_unread > 0)
-                    StatusPill(label: '$_unread إشعار جديد', color: kGold),
+                  if (widget.app.unreadNotifications > 0)
+                    StatusPill(
+                        label: '${widget.app.unreadNotifications} إشعار جديد',
+                        color: kGold),
                 ],
               ),
             ),
@@ -258,7 +386,10 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Widget _requestTile(RequestItem r) {
     final color = requestStatusColor(r.status);
-    return HopeCard(
+    return GestureDetector(
+      onTap: () => _showRequest(r),
+      behavior: HitTestBehavior.opaque,
+      child: HopeCard(
       padding: const EdgeInsets.all(14),
       child: Row(
         children: [
@@ -298,6 +429,7 @@ class _HomeScreenState extends State<HomeScreen> {
           const SizedBox(width: 8),
           StatusPill(label: r.statusLabel, color: color),
         ],
+      ),
       ),
     );
   }
