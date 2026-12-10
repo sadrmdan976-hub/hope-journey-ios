@@ -30,25 +30,26 @@ void main() {
     );
   });
 
-  test('only allows navigation inside the configured HTTPS origin', () {
-    const base = 'https://example.com';
-    expect(
-      isAllowedAdminUrl(Uri.parse('https://example.com/admin/'), base),
-      isTrue,
-    );
-    expect(
-      isAllowedAdminUrl(Uri.parse('https://evil.example/admin'), base),
-      isFalse,
-    );
-    expect(
-      isAllowedAdminUrl(Uri.parse('http://example.com/admin/'), base),
-      isFalse,
-    );
-    expect(isAllowedAdminUrl(Uri.parse('about:blank'), base), isTrue);
-  });
-
   test('configuration without a token is not ready', () {
     const config = AdminConfig(baseUrl: 'https://example.com', entryToken: '');
     expect(config.ready, isFalse);
+  });
+
+  test('a stored session needs both a cookie and a CSRF token', () {
+    expect(
+      const StoredAdminSession(cookie: '', csrf: '').usable,
+      isFalse,
+    );
+    expect(
+      const StoredAdminSession(cookie: 'hope_admin_session=x', csrf: '').usable,
+      isFalse,
+    );
+    expect(
+      const StoredAdminSession(
+        cookie: 'hope_admin_session=x',
+        csrf: 'token',
+      ).usable,
+      isTrue,
+    );
   });
 }

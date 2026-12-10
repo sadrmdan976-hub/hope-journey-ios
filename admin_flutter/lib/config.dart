@@ -7,6 +7,8 @@ const String kDefaultAdminBaseUrl =
 
 const String _kBaseKey = 'hj_admin_base_url_v1';
 const String _kEntryKey = 'hj_admin_entry_token_v1';
+const String _kCookieKey = 'hj_admin_session_cookie_v1';
+const String _kCsrfKey = 'hj_admin_session_csrf_v1';
 
 class AdminConfig {
   const AdminConfig({required this.baseUrl, required this.entryToken});
@@ -16,9 +18,7 @@ class AdminConfig {
 
   bool get ready => entryToken.trim().isNotEmpty && baseUrl.isNotEmpty;
 
-  /// The server does not expose the admin panel directly through the tunnel
-  /// without the owner entry token; visiting this URL sets the gateway cookie
-  /// and then redirects to the normal PIN gate.
+  /// The gateway URL that plants the tunnel cookie before the PIN gate.
   Uri get entryUri =>
       Uri.parse('$baseUrl/admin/enter')
           .replace(queryParameters: {'token': entryToken});
@@ -27,6 +27,15 @@ class AdminConfig {
     baseUrl: baseUrl ?? this.baseUrl,
     entryToken: entryToken ?? this.entryToken,
   );
+}
+
+class StoredAdminSession {
+  const StoredAdminSession({required this.cookie, required this.csrf});
+
+  final String cookie;
+  final String csrf;
+
+  bool get usable => cookie.isNotEmpty && csrf.isNotEmpty;
 }
 
 class AdminStore {
@@ -54,9 +63,34 @@ class AdminStore {
     await _storage.write(key: _kEntryKey, value: config.entryToken);
   }
 
+  Future<StoredAdminSession?> loadSession() async {
+    try {
+      final cookie = await _storage.read(key: _kCookieKey);
+      final csrf = await _storage.read(key: _kCsrfKey);
+      final session = StoredAdminSession(
+        cookie: (cookie ?? '').trim(),
+        csrf: (csrf ?? '').trim(),
+      );
+      return session.usable ? session : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> saveSession(StoredAdminSession session) async {
+    await _storage.write(key: _kCookieKey, value: session.cookie);
+    await _storage.write(key: _kCsrfKey, value: session.csrf);
+  }
+
+  Future<void> clearSession() async {
+    await _storage.delete(key: _kCookieKey);
+    await _storage.delete(key: _kCsrfKey);
+  }
+
   Future<void> clear() async {
     await _storage.delete(key: _kBaseKey);
     await _storage.delete(key: _kEntryKey);
+    await clearSession();
   }
 }
 
@@ -73,14 +107,4 @@ String? normalizeBaseUrl(String raw) {
   if (path.isNotEmpty && path != '/') return null;
   final port = uri.hasPort ? ':${uri.port}' : '';
   return 'https://${uri.host}$port';
-}
-
-/// The admin shell may only navigate inside the configured server.
-bool isAllowedAdminUrl(Uri uri, String baseUrl) {
-  if (uri.scheme == 'about') return uri.toString() == 'about:blank';
-  final base = Uri.tryParse(baseUrl);
-  if (base == null || base.scheme != 'https') return false;
-  return uri.scheme == 'https' &&
-      uri.host == base.host &&
-      uri.port == base.port;
 }

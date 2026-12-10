@@ -44,5 +44,10 @@ app.*.map.json
 /android/app/profile
 /android/app/release
 
+# Owner-only release signing material
+/android/key.properties
+/android/app/key.properties
+/android/app/keystore.jks
+
 # Widget Preview related
 .widget_preview/

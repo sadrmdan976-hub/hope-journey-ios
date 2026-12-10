@@ -1,7 +1,8 @@
-# HOPE JOURNEY — owner-only admin shell (unsigned IPA).
+# HOPE JOURNEY — owner-only admin app (unsigned IPA).
 #
-# Builds admin_flutter, a small WebView shell that opens the existing
-# /admin/ console. No Apple account is required because the app is built with
+# Builds admin_flutter, the native Flutter owner console (PIN login, overview,
+# requests, patients, chat, documents and notifications over the existing admin
+# JSON API). No Apple account is required because the app is built with
 # --no-codesign; sideloading still needs the owner's own Apple ID.
 #
 # The resulting IPA is private to the owner and must never be uploaded to the
@@ -42,7 +43,7 @@ jobs:
       - name: Build unsigned app
         run: |
           flutter build ios --release --no-codesign \
-            --build-name=1.0.0 \
+            --build-name=1.1.0 \
             --build-number=${{ github.run_number }}
 
       - name: Package unsigned IPA
