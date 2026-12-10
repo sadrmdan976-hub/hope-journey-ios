@@ -8,6 +8,7 @@ import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/owner_server_dialog.dart';
 import 'forgot_password_screen.dart';
+import 'partner_join_screen.dart';
 import 'signup_screen.dart';
 
 class LoginScreen extends StatefulWidget {
@@ -24,6 +25,7 @@ class _LoginScreenState extends State<LoginScreen> {
   final _formKey = GlobalKey<FormState>();
   bool _busy = false;
   bool _obscure = true;
+  bool _partner = false;
   String? _error;
   int _ownerTaps = 0;
   Timer? _ownerTimer;
@@ -31,6 +33,7 @@ class _LoginScreenState extends State<LoginScreen> {
   @override
   void initState() {
     super.initState();
+    _partner = widget.app.accountKind == AccountKind.partner;
     if (widget.app.lastError != null) _error = widget.app.lastError;
   }
 
@@ -49,7 +52,11 @@ class _LoginScreenState extends State<LoginScreen> {
       _error = null;
     });
     try {
-      await widget.app.login(_phone.text, _password.text);
+      if (_partner) {
+        await widget.app.loginPartner(_phone.text, _password.text);
+      } else {
+        await widget.app.login(_phone.text, _password.text);
+      }
     } on ApiException catch (e) {
       setState(() => _error = e.message);
     } catch (_) {
@@ -72,7 +79,56 @@ class _LoginScreenState extends State<LoginScreen> {
 
   void _openSignup() {
     Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => SignupScreen(app: widget.app)),
+      MaterialPageRoute(
+        builder: (_) => _partner
+            ? PartnerJoinScreen(app: widget.app)
+            : SignupScreen(app: widget.app),
+      ),
+    );
+  }
+
+  void _switchKind(bool partner) {
+    if (_partner == partner) return;
+    setState(() {
+      _partner = partner;
+      _phone.clear();
+      _error = null;
+    });
+  }
+
+  Widget _kindTab(String label, IconData icon, bool partner) {
+    final selected = _partner == partner;
+    return Expanded(
+      child: InkWell(
+        borderRadius: BorderRadius.circular(13),
+        onTap: _busy ? null : () => _switchKind(partner),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(13),
+            color: selected ? kBlueStrong.withValues(alpha: 0.3) : Colors.transparent,
+            border: Border.all(
+              color: selected ? kBlue.withValues(alpha: 0.6) : kLine,
+            ),
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(icon, size: 17, color: selected ? kBlue : kMuted2),
+              const SizedBox(width: 6),
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                  color: selected ? kText : kMuted,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 
@@ -126,16 +182,27 @@ class _LoginScreenState extends State<LoginScreen> {
                           style: TextStyle(
                               color: kMuted2, fontSize: 11, letterSpacing: 4)),
                       const SizedBox(height: 20),
-                      Text('أهلًا بعودتك',
+                      Text(_partner ? 'بوابة الشركاء' : 'أهلًا بعودتك',
                           textAlign: TextAlign.center,
                           style: TextStyle(
                               color: kText.withValues(alpha: 0.95),
                               fontSize: 20,
                               fontWeight: FontWeight.w700)),
                       const SizedBox(height: 6),
-                      Text('سجّل الدخول لمتابعة طلباتك ومستنداتك ودردشتك مع الإدارة.',
+                      Text(
+                          _partner
+                              ? 'دخول الجمعيات والمستشفيات والمتبرعين لمتابعة الاحتياجات والإحالات والتبرعات.'
+                              : 'سجّل الدخول لمتابعة طلباتك ومستنداتك ودردشتك مع الإدارة.',
                           textAlign: TextAlign.center, style: mutedStyle(size: 13)),
-                      const SizedBox(height: 24),
+                      const SizedBox(height: 18),
+                      Row(
+                        children: [
+                          _kindTab('مريض', Icons.person_rounded, false),
+                          const SizedBox(width: 8),
+                          _kindTab('شريك', Icons.handshake_rounded, true),
+                        ],
+                      ),
+                      const SizedBox(height: 14),
                       HopeCard(
                         padding: const EdgeInsets.all(18),
                         child: Column(
@@ -143,17 +210,26 @@ class _LoginScreenState extends State<LoginScreen> {
                           children: [
                             TextFormField(
                               controller: _phone,
-                              keyboardType: TextInputType.phone,
+                              keyboardType: _partner
+                                  ? TextInputType.text
+                                  : TextInputType.phone,
                               textInputAction: TextInputAction.next,
                               autofillHints: const [AutofillHints.username],
-                              decoration: const InputDecoration(
-                                labelText: 'رقم الهاتف',
-                                hintText: '09xxxxxxxx',
-                                prefixIcon:
-                                    Icon(Icons.phone_iphone_rounded, color: kMuted2),
+                              decoration: InputDecoration(
+                                labelText: _partner ? 'اسم المستخدم' : 'رقم الهاتف',
+                                hintText: _partner ? 'username' : '09xxxxxxxx',
+                                prefixIcon: Icon(
+                                    _partner
+                                        ? Icons.account_circle_outlined
+                                        : Icons.phone_iphone_rounded,
+                                    color: kMuted2),
                               ),
                               validator: (v) =>
-                                  (v == null || v.trim().isEmpty) ? 'أدخل رقم الهاتف' : null,
+                                  (v == null || v.trim().isEmpty)
+                                      ? (_partner
+                                          ? 'أدخل اسم المستخدم'
+                                          : 'أدخل رقم الهاتف')
+                                      : null,
                             ),
                             const SizedBox(height: 14),
                             TextFormField(
@@ -205,31 +281,37 @@ class _LoginScreenState extends State<LoginScreen> {
                                   : const Text('تسجيل الدخول'),
                             ),
                             const SizedBox(height: 4),
-                            Align(
-                              alignment: AlignmentDirectional.centerEnd,
-                              child: TextButton(
-                                onPressed: _busy ? null : _openForgot,
-                                child: const Text('نسيت كلمة المرور؟',
-                                    style: TextStyle(color: kBlue, fontSize: 12.5)),
+                            if (!_partner)
+                              Align(
+                                alignment: AlignmentDirectional.centerEnd,
+                                child: TextButton(
+                                  onPressed: _busy ? null : _openForgot,
+                                  child: const Text('نسيت كلمة المرور؟',
+                                      style: TextStyle(color: kBlue, fontSize: 12.5)),
+                                ),
                               ),
-                            ),
                           ],
                         ),
                       ),
                       const SizedBox(height: 12),
                       OutlinedButton.icon(
                         onPressed: _busy ? null : _openSignup,
-                        icon: const Icon(Icons.person_add_alt_1_rounded,
-                            color: kBlue, size: 19),
-                        label: const Text('إنشاء حساب جديد',
-                            style: TextStyle(color: kBlue)),
+                        icon: Icon(
+                            _partner
+                                ? Icons.apartment_rounded
+                                : Icons.person_add_alt_1_rounded,
+                            color: kBlue,
+                            size: 19),
+                        label: Text(
+                            _partner ? 'تقديم طلب انضمام كشريك' : 'إنشاء حساب جديد',
+                            style: const TextStyle(color: kBlue)),
                         style: OutlinedButton.styleFrom(
                           side: const BorderSide(color: kLine),
                           padding: const EdgeInsets.symmetric(vertical: 14),
                         ),
                       ),
                       const SizedBox(height: 18),
-                      Text('رحلة أمل · الإصدار 1.6',
+                      Text('رحلة أمل · الإصدار 1.7',
                           textAlign: TextAlign.center,
                           style: mutedStyle(size: 11, color: kMuted2)),
                     ],

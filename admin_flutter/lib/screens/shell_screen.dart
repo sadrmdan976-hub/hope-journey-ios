@@ -6,9 +6,9 @@ import '../api/admin_api.dart';
 import '../api/models.dart';
 import '../controller/admin_controller.dart';
 import '../theme.dart';
-import 'cases_screen.dart';
 import 'chat_thread_screen.dart';
 import 'chat_threads_screen.dart';
+import 'more_screen.dart';
 import 'notifications_screen.dart';
 import 'overview_screen.dart';
 import 'patients_screen.dart';
@@ -40,7 +40,7 @@ class _ShellScreenState extends State<ShellScreen> {
     'الطلبات والحجوزات',
     'المرضى',
     'المحادثات',
-    'المستندات',
+    'المزيد',
   ];
 
   @override
@@ -210,7 +210,7 @@ class _ShellScreenState extends State<ShellScreen> {
                 onOpenChat: _openPatientChat,
               ),
               ChatThreadsScreen(controller: _controller),
-              CasesScreen(controller: _controller),
+              MoreScreen(controller: _controller),
             ],
           ),
           if (_signingOut) ...[
@@ -246,9 +246,9 @@ class _ShellScreenState extends State<ShellScreen> {
             label: 'الدردشة',
           ),
           const NavigationDestination(
-            icon: Icon(Icons.folder_copy_outlined),
-            selectedIcon: Icon(Icons.folder_copy_rounded),
-            label: 'المستندات',
+            icon: Icon(Icons.widgets_outlined),
+            selectedIcon: Icon(Icons.widgets_rounded),
+            label: 'المزيد',
           ),
         ],
       ),

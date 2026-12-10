@@ -193,23 +193,93 @@ class AdminOverview {
     required this.stats,
     required this.requests,
     required this.patients,
+    this.users = const [],
+    this.roles = const [],
+    this.institutions = const [],
+    this.providers = const [],
+    this.donors = const [],
+    this.needs = const [],
+    this.donations = const [],
+    this.partnerRequests = const [],
+    this.donationStats = const DonationStats(),
+    this.audit = const [],
     this.unreadNotifications = 0,
     this.serverTime = '',
+    this.lanUrl = '',
   });
 
   factory AdminOverview.fromJson(Map<String, dynamic> json) => AdminOverview(
     stats: AdminStats.fromJson(asMap(json['stats'])),
     requests: asMapList(json['requests']).map(AdminRequest.fromJson).toList(),
     patients: asMapList(json['patients']).map(AdminPatient.fromJson).toList(),
+    users: asMapList(json['users']).map(AdminUser.fromJson).toList(),
+    roles: asMapList(json['roles']).map(AdminRole.fromJson).toList(),
+    institutions: asMapList(json['institutions']).map(Institution.fromJson).toList(),
+    providers: asMapList(json['providers']).map(ProviderRef.fromJson).toList(),
+    donors: asMapList(json['donors']).map(DonorProfile.fromJson).toList(),
+    needs: asMapList(json['needs']).map(PublicNeed.fromJson).toList(),
+    donations: asMapList(json['donations']).map(Donation.fromJson).toList(),
+    partnerRequests:
+        asMapList(json['partnerRequests']).map(PartnerRequest.fromJson).toList(),
+    donationStats: DonationStats.fromJson(asMap(json['donationStats'])),
+    audit: asMapList(json['audit']).map(AuditEntry.fromJson).toList(),
     unreadNotifications: asInt(json['unreadNotifications']),
     serverTime: asText(json['serverTime']),
+    lanUrl: asText(json['lanUrl']),
   );
 
   final AdminStats stats;
   final List<AdminRequest> requests;
   final List<AdminPatient> patients;
+  final List<AdminUser> users;
+  final List<AdminRole> roles;
+  final List<Institution> institutions;
+  final List<ProviderRef> providers;
+  final List<DonorProfile> donors;
+  final List<PublicNeed> needs;
+  final List<Donation> donations;
+  final List<PartnerRequest> partnerRequests;
+  final DonationStats donationStats;
+  final List<AuditEntry> audit;
   final int unreadNotifications;
   final String serverTime;
+  final String lanUrl;
+
+  AdminOverview copyWith({
+    AdminStats? stats,
+    List<AdminRequest>? requests,
+    List<AdminPatient>? patients,
+    List<AdminUser>? users,
+    List<AdminRole>? roles,
+    List<Institution>? institutions,
+    List<ProviderRef>? providers,
+    List<DonorProfile>? donors,
+    List<PublicNeed>? needs,
+    List<Donation>? donations,
+    List<PartnerRequest>? partnerRequests,
+    DonationStats? donationStats,
+    List<AuditEntry>? audit,
+    int? unreadNotifications,
+    String? serverTime,
+    String? lanUrl,
+  }) => AdminOverview(
+    stats: stats ?? this.stats,
+    requests: requests ?? this.requests,
+    patients: patients ?? this.patients,
+    users: users ?? this.users,
+    roles: roles ?? this.roles,
+    institutions: institutions ?? this.institutions,
+    providers: providers ?? this.providers,
+    donors: donors ?? this.donors,
+    needs: needs ?? this.needs,
+    donations: donations ?? this.donations,
+    partnerRequests: partnerRequests ?? this.partnerRequests,
+    donationStats: donationStats ?? this.donationStats,
+    audit: audit ?? this.audit,
+    unreadNotifications: unreadNotifications ?? this.unreadNotifications,
+    serverTime: serverTime ?? this.serverTime,
+    lanUrl: lanUrl ?? this.lanUrl,
+  );
 }
 
 class AdminNotification {
@@ -525,4 +595,513 @@ class CaseDetail {
   final String physician;
   final String reviewReason;
   final List<AdminDocument> documents;
+}
+
+String moneyLabel(Object? minorValue) {
+  final minor = asInt(minorValue);
+  final whole = minor ~/ 1000;
+  final frac = (minor % 1000).toString().padLeft(3, '0');
+  final text = '$whole.$frac'.replaceFirst(RegExp(r'0+$'), '').replaceFirst(RegExp(r'\.$'), '');
+  return '$text د.ل';
+}
+
+class AdminUser {
+  const AdminUser({
+    required this.id,
+    required this.role,
+    required this.name,
+    required this.username,
+    this.roleName = '',
+    this.org = '',
+    this.city = '',
+    this.phone = '',
+    this.email = '',
+    this.status = '',
+    this.createdAt = '',
+    this.lastLoginAt = '',
+  });
+
+  factory AdminUser.fromJson(Map<String, dynamic> json) => AdminUser(
+    id: asInt(json['id']),
+    role: asText(json['role']),
+    roleName: asText(json['roleName']),
+    name: asText(json['name']),
+    username: asText(json['username']),
+    org: asText(json['org']),
+    city: asText(json['city']),
+    phone: asText(json['phone']),
+    email: asText(json['email']),
+    status: asText(json['status']),
+    createdAt: asText(json['createdAt']),
+    lastLoginAt: asText(json['lastLoginAt']),
+  );
+
+  final int id;
+  final String role;
+  final String roleName;
+  final String name;
+  final String username;
+  final String org;
+  final String city;
+  final String phone;
+  final String email;
+  final String status;
+  final String createdAt;
+  final String lastLoginAt;
+
+  bool get active => status == 'active';
+}
+
+class AdminRole {
+  const AdminRole({required this.key, required this.name, this.modules = const []});
+
+  factory AdminRole.fromJson(Map<String, dynamic> json) => AdminRole(
+    key: asText(json['key']),
+    name: asText(json['name']),
+    modules: asMapList(json['modules'])
+        .map((m) => asText(m['title']))
+        .where((t) => t.isNotEmpty)
+        .toList(),
+  );
+
+  final String key;
+  final String name;
+  final List<String> modules;
+}
+
+class Institution {
+  const Institution({
+    required this.id,
+    required this.role,
+    required this.name,
+    this.roleName = '',
+    this.account = '',
+    this.username = '',
+    this.city = '',
+    this.contact = '',
+    this.phone = '',
+    this.address = '',
+    this.status = '',
+    this.services = 0,
+    this.activeRefs = 0,
+    this.lastLoginAt = '',
+  });
+
+  factory Institution.fromJson(Map<String, dynamic> json) => Institution(
+    id: asInt(json['id']),
+    role: asText(json['role']),
+    roleName: asText(json['roleName']),
+    name: asText(json['name']),
+    account: asText(json['account']),
+    username: asText(json['username']),
+    city: asText(json['city']),
+    contact: asText(json['contact']),
+    phone: asText(json['phone']),
+    address: asText(json['address']),
+    status: asText(json['status']),
+    services: asInt(json['services']),
+    activeRefs: asInt(json['activeRefs']),
+    lastLoginAt: asText(json['lastLoginAt']),
+  );
+
+  final int id;
+  final String role;
+  final String roleName;
+  final String name;
+  final String account;
+  final String username;
+  final String city;
+  final String contact;
+  final String phone;
+  final String address;
+  final String status;
+  final int services;
+  final int activeRefs;
+  final String lastLoginAt;
+
+  bool get active => status == 'active';
+}
+
+class ProviderRef {
+  const ProviderRef({required this.id, required this.name, this.role = '', this.city = ''});
+
+  factory ProviderRef.fromJson(Map<String, dynamic> json) => ProviderRef(
+    id: asInt(json['id']),
+    name: asText(json['name']),
+    role: asText(json['role']),
+    city: asText(json['city']),
+  );
+
+  final int id;
+  final String name;
+  final String role;
+  final String city;
+}
+
+class DonorProfile {
+  const DonorProfile({
+    required this.id,
+    required this.name,
+    this.account = '',
+    this.username = '',
+    this.type = 'فرد',
+    this.organization = '',
+    this.interest = 'عام',
+    this.city = '',
+    this.phone = '',
+    this.email = '',
+    this.contactPref = 'هاتف',
+    this.status = '',
+    this.donationCount = 0,
+    this.totalMinor = 0,
+    this.total = '',
+    this.percent = 0,
+  });
+
+  factory DonorProfile.fromJson(Map<String, dynamic> json) => DonorProfile(
+    id: asInt(json['id']),
+    name: asText(json['name']),
+    account: asText(json['account']),
+    username: asText(json['username']),
+    type: asText(json['type']).isEmpty ? 'فرد' : asText(json['type']),
+    organization: asText(json['organization']),
+    interest: asText(json['interest']),
+    city: asText(json['city']),
+    phone: asText(json['phone']),
+    email: asText(json['email']),
+    contactPref: asText(json['contactPref']),
+    status: asText(json['status']),
+    donationCount: asInt(json['donationCount']),
+    totalMinor: asInt(json['totalMinor']),
+    total: asText(json['total']),
+    percent: asInt(json['percent']),
+  );
+
+  final int id;
+  final String name;
+  final String account;
+  final String username;
+  final String type;
+  final String organization;
+  final String interest;
+  final String city;
+  final String phone;
+  final String email;
+  final String contactPref;
+  final String status;
+  final int donationCount;
+  final int totalMinor;
+  final String total;
+  final int percent;
+}
+
+class PublicNeed {
+  const PublicNeed({
+    required this.requestId,
+    required this.title,
+    this.description = '',
+    this.category = '',
+    this.priority = '',
+    this.targetMinor = 0,
+    this.raisedMinor = 0,
+    this.percent = 0,
+    this.status = '',
+    this.published = false,
+    this.publishedAt = '',
+    this.donorCount = 0,
+  });
+
+  factory PublicNeed.fromJson(Map<String, dynamic> json) => PublicNeed(
+    requestId: asText(json['requestId']),
+    title: asText(json['title']),
+    description: asText(json['description']),
+    category: asText(json['category']),
+    priority: asText(json['priority']),
+    targetMinor: asInt(json['targetMinor']),
+    raisedMinor: asInt(json['raisedMinor']),
+    percent: asInt(json['percent']),
+    status: asText(json['status']),
+    published: asBool(json['published']),
+    publishedAt: asText(json['publishedAt']),
+    donorCount: asInt(json['donorCount']),
+  );
+
+  final String requestId;
+  final String title;
+  final String description;
+  final String category;
+  final String priority;
+  final int targetMinor;
+  final int raisedMinor;
+  final int percent;
+  final String status;
+  final bool published;
+  final String publishedAt;
+  final int donorCount;
+}
+
+class DonationReceipt {
+  const DonationReceipt({this.id = 0, this.number = '', this.issuedAt = '', this.voided = false});
+
+  factory DonationReceipt.fromJson(Map<String, dynamic> json) => DonationReceipt(
+    id: asInt(json['id']),
+    number: asText(json['number']),
+    issuedAt: asText(json['issuedAt']),
+    voided: asBool(json['void']),
+  );
+
+  final int id;
+  final String number;
+  final String issuedAt;
+  final bool voided;
+}
+
+class Donation {
+  const Donation({
+    required this.id,
+    required this.donorName,
+    this.reference = '',
+    this.donorUserId = 0,
+    this.donorPhone = '',
+    this.requestId = '',
+    this.needTitle = '',
+    this.amountMinor = 0,
+    this.amount = '',
+    this.method = 'cash',
+    this.status = '',
+    this.statusLabel = '',
+    this.donatedAt = '',
+    this.notes = '',
+    this.supportingDocument = '',
+    this.receipt,
+  });
+
+  factory Donation.fromJson(Map<String, dynamic> json) => Donation(
+    id: asInt(json['id']),
+    reference: asText(json['reference']),
+    donorUserId: asInt(json['donorUserId']),
+    donorName: asText(json['donorName']),
+    donorPhone: asText(json['donorPhone']),
+    requestId: asText(json['requestId']),
+    needTitle: asText(json['needTitle']),
+    amountMinor: asInt(json['amountMinor']),
+    amount: asText(json['amount']),
+    method: asText(json['method']),
+    status: asText(json['status']),
+    statusLabel: asText(json['statusLabel']),
+    donatedAt: asText(json['donatedAt']),
+    notes: asText(json['notes']),
+    supportingDocument: asText(json['supportingDocument']),
+    receipt: json['receipt'] is Map<String, dynamic>
+        ? DonationReceipt.fromJson(asMap(json['receipt']))
+        : null,
+  );
+
+  final int id;
+  final String reference;
+  final int donorUserId;
+  final String donorName;
+  final String donorPhone;
+  final String requestId;
+  final String needTitle;
+  final int amountMinor;
+  final String amount;
+  final String method;
+  final String status;
+  final String statusLabel;
+  final String donatedAt;
+  final String notes;
+  final String supportingDocument;
+  final DonationReceipt? receipt;
+
+  bool get confirmed => status == 'confirmed';
+}
+
+class ImpactLine {
+  const ImpactLine({this.category = '', this.count = 0, this.amount = ''});
+
+  factory ImpactLine.fromJson(Map<String, dynamic> json) => ImpactLine(
+    category: asText(json['category']),
+    count: asInt(json['count']),
+    amount: asText(json['amount']),
+  );
+
+  final String category;
+  final int count;
+  final String amount;
+}
+
+class DonationStats {
+  const DonationStats({
+    this.donationCount = 0,
+    this.totalMinor = 0,
+    this.total = '',
+    this.needCount = 0,
+    this.receiptCount = 0,
+    this.firstAt = '',
+    this.lastAt = '',
+    this.impact = const [],
+  });
+
+  factory DonationStats.fromJson(Map<String, dynamic> json) => DonationStats(
+    donationCount: asInt(json['donationCount']),
+    totalMinor: asInt(json['totalMinor']),
+    total: asText(json['total']),
+    needCount: asInt(json['needCount']),
+    receiptCount: asInt(json['receiptCount']),
+    firstAt: asText(json['firstAt']),
+    lastAt: asText(json['lastAt']),
+    impact: asMapList(json['impact']).map(ImpactLine.fromJson).toList(),
+  );
+
+  final int donationCount;
+  final int totalMinor;
+  final String total;
+  final int needCount;
+  final int receiptCount;
+  final String firstAt;
+  final String lastAt;
+  final List<ImpactLine> impact;
+}
+
+class PartnerDocument {
+  const PartnerDocument({
+    required this.id,
+    this.kind = '',
+    this.label = '',
+    this.name = '',
+    this.size = 0,
+    this.createdAt = '',
+  });
+
+  factory PartnerDocument.fromJson(Map<String, dynamic> json) => PartnerDocument(
+    id: asInt(json['id']),
+    kind: asText(json['kind']),
+    label: asText(json['label']),
+    name: asText(json['name']),
+    size: asInt(json['size']),
+    createdAt: asText(json['createdAt']),
+  );
+
+  final int id;
+  final String kind;
+  final String label;
+  final String name;
+  final int size;
+  final String createdAt;
+}
+
+class PartnerDocKind {
+  const PartnerDocKind({required this.key, required this.label});
+
+  final String key;
+  final String label;
+}
+
+class PartnerRequest {
+  const PartnerRequest({
+    required this.id,
+    required this.kind,
+    required this.name,
+    this.org = '',
+    this.phone = '',
+    this.city = '',
+    this.email = '',
+    this.note = '',
+    this.createdAt = '',
+    this.status = 'new',
+    this.username = '',
+    this.emailVerified = false,
+    this.reviewedAt = '',
+    this.reviewNote = '',
+    this.docs = const [],
+    this.requiredDocs = const [],
+  });
+
+  factory PartnerRequest.fromJson(Map<String, dynamic> json) => PartnerRequest(
+    id: asInt(json['id']),
+    kind: asText(json['kind']),
+    name: asText(json['name']),
+    org: asText(json['org']),
+    phone: asText(json['phone']),
+    city: asText(json['city']),
+    email: asText(json['email']),
+    note: asText(json['note']),
+    createdAt: asText(json['createdAt']),
+    status: asText(json['status']).isEmpty ? 'new' : asText(json['status']),
+    username: asText(json['username']),
+    emailVerified: asBool(json['emailVerified']),
+    reviewedAt: asText(json['reviewedAt']),
+    reviewNote: asText(json['reviewNote']),
+    docs: asMapList(json['docs']).map(PartnerDocument.fromJson).toList(),
+    requiredDocs: asMapList(json['requiredDocs'])
+        .map((d) => PartnerDocKind(key: asText(d['key']), label: asText(d['label'])))
+        .toList(),
+  );
+
+  final int id;
+  final String kind;
+  final String name;
+  final String org;
+  final String phone;
+  final String city;
+  final String email;
+  final String note;
+  final String createdAt;
+  final String status;
+  final String username;
+  final bool emailVerified;
+  final String reviewedAt;
+  final String reviewNote;
+  final List<PartnerDocument> docs;
+  final List<PartnerDocKind> requiredDocs;
+
+  String get kindLabel => const {
+        'association': 'جمعية',
+        'hospital': 'مستشفى',
+        'donor': 'متبرع',
+      }[kind] ?? kind;
+
+  bool get pending => status == 'new';
+
+  List<String> get missingDocs {
+    final have = docs.map((d) => d.kind).toSet();
+    return requiredDocs.where((r) => !have.contains(r.key)).map((r) => r.label).toList();
+  }
+}
+
+class AuditEntry {
+  const AuditEntry({
+    required this.id,
+    this.time = '',
+    this.actor = '',
+    this.role = '',
+    this.action = '',
+    this.entity = '',
+    this.entityId = '',
+    this.details = '',
+    this.ip = '',
+  });
+
+  factory AuditEntry.fromJson(Map<String, dynamic> json) => AuditEntry(
+    id: asInt(json['id']),
+    time: asText(json['time']),
+    actor: asText(json['actor']),
+    role: asText(json['role']),
+    action: asText(json['action']),
+    entity: asText(json['entity']),
+    entityId: asText(json['entityId']),
+    details: asText(json['details']),
+    ip: asText(json['ip']),
+  );
+
+  final int id;
+  final String time;
+  final String actor;
+  final String role;
+  final String action;
+  final String entity;
+  final String entityId;
+  final String details;
+  final String ip;
 }

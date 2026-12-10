@@ -43,8 +43,8 @@ jobs:
       - name: Build unsigned app
         run: |
           flutter build ios --release --no-codesign \
-            --build-name=1.1.0 \
-            --build-number=${{ github.run_number }}
+            --build-name=1.2.0 \
+            --build-number=3
 
       - name: Package unsigned IPA
         run: |
@@ -53,12 +53,12 @@ jobs:
           rm -rf "$APP_DIR/Payload"
           mkdir -p "$APP_DIR/Payload" build/ios/ipa
           cp -R "$APP_DIR/Runner.app" "$APP_DIR/Payload/"
-          (cd "$APP_DIR" && zip -qry "$GITHUB_WORKSPACE/admin_flutter/build/ios/ipa/HOPE-JOURNEY-Admin-unsigned.ipa" Payload)
-          unzip -l build/ios/ipa/HOPE-JOURNEY-Admin-unsigned.ipa | head -20
+          (cd "$APP_DIR" && zip -qry "$GITHUB_WORKSPACE/admin_flutter/build/ios/ipa/HOPE-JOURNEY-Admin-1.2.0-unsigned.ipa" Payload)
+          unzip -l build/ios/ipa/HOPE-JOURNEY-Admin-1.2.0-unsigned.ipa | head -20
 
       - name: Upload admin IPA
         uses: actions/upload-artifact@v4
         with:
           name: HOPE-JOURNEY-ios-admin-unsigned-${{ github.run_number }}
-          path: admin_flutter/build/ios/ipa/HOPE-JOURNEY-Admin-unsigned.ipa
+          path: admin_flutter/build/ios/ipa/HOPE-JOURNEY-Admin-1.2.0-unsigned.ipa
           if-no-files-found: error

@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 
 import '../config.dart';
 import 'models.dart';
+import 'report_models.dart';
 
 class AdminApiException implements Exception {
   const AdminApiException(this.message, {this.statusCode, this.kind = 'api'});
@@ -358,5 +359,180 @@ class AdminApiClient {
       body: {'id': id, 'status': status},
     );
     _ok(response);
+  }
+
+  Future<void> referRequest(String id, int userId, String note) async {
+    final response = await _send(
+      'POST',
+      '/api/admin/refer',
+      body: {'id': id, 'userId': userId, 'note': note},
+    );
+    _ok(response);
+  }
+
+  Future<void> partnerAction(int id, String action, {String note = ''}) async {
+    final response = await _send(
+      'POST',
+      '/api/admin/partner-request',
+      body: {'id': id, 'action': action, 'note': note},
+    );
+    _ok(response);
+  }
+
+  Future<void> createUser({
+    required String role,
+    required String name,
+    required String username,
+    required String password,
+    String org = '',
+    String city = '',
+    String phone = '',
+    String email = '',
+  }) async {
+    final response = await _send(
+      'POST',
+      '/api/admin/users',
+      body: {
+        'role': role,
+        'name': name,
+        'username': username,
+        'password': password,
+        'org': org,
+        'city': city,
+        'phone': phone,
+        'email': email,
+      },
+    );
+    _ok(response);
+  }
+
+  Future<void> setUserStatus(int id, String status) async {
+    final response = await _send(
+      'POST',
+      '/api/admin/users/status',
+      body: {'id': id, 'status': status},
+    );
+    _ok(response);
+  }
+
+  Future<void> setUserPassword(int id, String password) async {
+    final response = await _send(
+      'POST',
+      '/api/admin/users/password',
+      body: {'id': id, 'password': password},
+    );
+    _ok(response);
+  }
+
+  Future<void> setPatientPassword(int patientId, String newPassword) async {
+    final response = await _send(
+      'POST',
+      '/api/admin/patients/password',
+      body: {'patientId': patientId, 'newPassword': newPassword},
+    );
+    _ok(response);
+  }
+
+  Future<Donation> createDonation({
+    int? donorUserId,
+    required String donorName,
+    String donorPhone = '',
+    String requestId = '',
+    required String amount,
+    required String donatedAt,
+    required String supportingDocument,
+    String notes = '',
+  }) async {
+    final response = await _send(
+      'POST',
+      '/api/admin/donations',
+      body: {
+        'donorUserId': ?donorUserId,
+        'donorName': donorName,
+        'donorPhone': donorPhone,
+        'requestId': requestId,
+        'amount': amount,
+        'method': 'cash',
+        'donatedAt': donatedAt,
+        'supportingDocument': supportingDocument,
+        'notes': notes,
+      },
+    );
+    return Donation.fromJson(asMap(_ok(response)['donation']));
+  }
+
+  Future<void> cancelDonation(int id, String reason) async {
+    final response = await _send(
+      'POST',
+      '/api/admin/donations/cancel',
+      body: {'id': id, 'reason': reason},
+    );
+    _ok(response);
+  }
+
+  Future<void> donationReceipt(int id, String action, {String reason = ''}) async {
+    final response = await _send(
+      'POST',
+      '/api/admin/donations/receipt',
+      body: {'id': id, 'action': action, 'reason': reason},
+    );
+    _ok(response);
+  }
+
+  Future<void> updateNeed({
+    required String requestId,
+    required String title,
+    required String description,
+    required String target,
+    required bool published,
+  }) async {
+    final response = await _send(
+      'POST',
+      '/api/admin/needs',
+      body: {
+        'id': requestId,
+        'title': title,
+        'description': description,
+        'target': target,
+        'published': published,
+      },
+    );
+    _ok(response);
+  }
+
+  Future<FinancePayload> finance({int? year}) async {
+    final suffix = year == null ? '' : '?year=$year';
+    final response = await _send('GET', '/api/admin/finance$suffix');
+    return FinancePayload.fromJson(_ok(response));
+  }
+
+  Future<IntelligencePayload> intelligence({int months = 6}) async {
+    final response = await _send('GET', '/api/admin/intelligence?months=$months');
+    return IntelligencePayload.fromJson(_ok(response));
+  }
+
+  Future<ReportPayload> requestReport({
+    String from = '',
+    String to = '',
+    String kind = '',
+    String status = '',
+    String priority = '',
+    String provider = '',
+    String query = '',
+  }) async {
+    final params = <String, String>{
+      if (from.isNotEmpty) 'from': from,
+      if (to.isNotEmpty) 'to': to,
+      if (kind.isNotEmpty) 'kind': kind,
+      if (status.isNotEmpty) 'status': status,
+      if (priority.isNotEmpty) 'priority': priority,
+      if (provider.isNotEmpty) 'provider': provider,
+      if (query.isNotEmpty) 'q': query,
+    };
+    final suffix = params.isEmpty
+        ? ''
+        : '?${params.entries.map((e) => '${e.key}=${Uri.encodeQueryComponent(e.value)}').join('&')}';
+    final response = await _send('GET', '/api/admin/reports/requests$suffix');
+    return ReportPayload.fromJson(_ok(response));
   }
 }

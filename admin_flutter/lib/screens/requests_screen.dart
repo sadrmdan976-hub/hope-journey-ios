@@ -6,16 +6,17 @@ import '../theme.dart';
 import '../widgets/common.dart';
 
 class RequestsScreen extends StatefulWidget {
-  const RequestsScreen({super.key, required this.controller});
+  const RequestsScreen({super.key, required this.controller, this.initialFilter = 0});
 
   final AdminController controller;
+  final int initialFilter;
 
   @override
   State<RequestsScreen> createState() => _RequestsScreenState();
 }
 
 class _RequestsScreenState extends State<RequestsScreen> {
-  int _filter = 0; // 0 all, 1 appointments, 2 support
+  late int _filter = widget.initialFilter; // 0 all, 1 appointments, 2 support
   String _query = '';
 
   @override
@@ -353,6 +354,17 @@ class _RequestDetailSheetState extends State<_RequestDetailSheet> {
                 'هذا الطلب مغلق ولا يحتاج إجراءً.',
                 style: TextStyle(fontSize: 12, color: kAdminMuted),
               ),
+            if (request.isOpen && (widget.controller.overview?.providers.isNotEmpty ?? false)) ...[
+              const SizedBox(height: 16),
+              OutlinedButton.icon(
+                onPressed: _busy ? null : _refer,
+                icon: const Icon(Icons.alt_route_rounded, size: 18, color: kAdminInfo),
+                label: const Text(
+                  'توجيه الطلب إلى جهة',
+                  style: TextStyle(color: kAdminInfo, fontSize: 12),
+                ),
+              ),
+            ],
           ],
         ),
       ),
@@ -412,6 +424,116 @@ class _RequestDetailSheetState extends State<_RequestDetailSheet> {
       icon: Icon(action.icon, size: 17),
       label: Text(action.label, style: const TextStyle(fontSize: 11.5)),
     );
+  }
+
+  Future<void> _refer() async {
+    final providers = widget.controller.overview?.providers ?? const <ProviderRef>[];
+    if (providers.isEmpty) return;
+    var selected = providers.first.id;
+    final note = TextEditingController();
+    final submit = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setDialogState) => AlertDialog(
+          backgroundColor: kAdminSurface,
+          title: const Text('توجيه الطلب', style: TextStyle(fontSize: 16)),
+          content: SizedBox(
+            width: 340,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'اختر الجهة التي ستستلم الطلب. يمكنها بعدها القبول أو الاعتذار من بوابتها.',
+                  style: TextStyle(fontSize: 12, color: kAdminMuted, height: 1.6),
+                ),
+                const SizedBox(height: 12),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxHeight: 240),
+                  child: SingleChildScrollView(
+                    child: Column(
+                      children: providers
+                          .map((p) => InkWell(
+                                onTap: () => setDialogState(() => selected = p.id),
+                                borderRadius: BorderRadius.circular(10),
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
+                                  child: Row(
+                                    children: [
+                                      Icon(
+                                        selected == p.id
+                                            ? Icons.radio_button_checked_rounded
+                                            : Icons.radio_button_off_rounded,
+                                        size: 19,
+                                        color: selected == p.id ? kAdminAccent : kAdminMuted,
+                                      ),
+                                      const SizedBox(width: 10),
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment: CrossAxisAlignment.start,
+                                          children: [
+                                            Text(p.name, style: const TextStyle(fontSize: 13)),
+                                            Text(
+                                              [p.city, p.role == 'hospital' ? 'مستشفى' : 'جمعية']
+                                                  .where((x) => x.isNotEmpty)
+                                                  .join(' · '),
+                                              style: const TextStyle(
+                                                  fontSize: 10.5, color: kAdminMuted),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ))
+                          .toList(),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: note,
+                  decoration: const InputDecoration(
+                    labelText: 'ملاحظة للجهة (اختياري)',
+                    isDense: true,
+                  ),
+                  maxLines: 2,
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: const Text('إلغاء'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: const Text('توجيه'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (submit != true || !mounted) return;
+    setState(() => _busy = true);
+    try {
+      await widget.controller.referRequest(widget.request.id, selected, note.text.trim());
+      if (!mounted) return;
+      final messenger = ScaffoldMessenger.of(context);
+      Navigator.of(context).pop();
+      widget.onChanged();
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(const SnackBar(content: Text('تم توجيه الطلب إلى الجهة.')));
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _busy = false);
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text('$error')));
+    }
   }
 
   Future<void> _apply(_StatusAction action) async {

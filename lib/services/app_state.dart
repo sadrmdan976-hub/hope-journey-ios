@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/patient.dart';
+import '../models/partner.dart';
 import 'api_client.dart';
 import 'notification_intent.dart';
 import 'notification_service.dart';
@@ -11,6 +12,8 @@ import 'secure_store.dart';
 import 'url_utils.dart';
 
 enum AuthStatus { loading, loggedOut, loggedIn }
+
+enum AccountKind { patient, partner }
 
 class AppState extends ChangeNotifier {
   AppState({
@@ -31,7 +34,18 @@ class AppState extends ChangeNotifier {
 
   SharedPreferences? _prefs;
   AuthStatus status = AuthStatus.loading;
+  AccountKind accountKind = AccountKind.patient;
   Patient? patient;
+  PartnerUser? partnerUser;
+  PartnerProfile? partnerProfile;
+  List<String> partnerModules = const [];
+  Map<String, dynamic> partnerMeta = const {};
+  List<PartnerService> partnerServices = const [];
+  List<PartnerReferral> partnerReferrals = const [];
+  List<PartnerNeed> partnerNeeds = const [];
+  List<PartnerDonation> partnerDonations = const [];
+  Map<String, dynamic> partnerStats = const {};
+  List<String> partnerServiceCats = const [];
   String baseUrl = kDefaultBaseUrl;
   String? lastError;
   int unreadNotifications = 0;
@@ -49,6 +63,7 @@ class AppState extends ChangeNotifier {
   static const String _kBase = 'server_base_url';
   static const String _kCookie = 'session_cookie';
   static const String _kCsrf = 'csrf_token';
+  static const String _kAccount = 'account_kind';
   static const String _kNotifLast = 'notif_last_id';
   static const String _kChatAt = 'chat_last_at';
   static const String _kChatUnread = 'chat_last_unread';
@@ -62,11 +77,18 @@ class AppState extends ChangeNotifier {
     api.baseUrl = baseUrl;
     api.cookie = await secure.read(_kCookie);
     api.csrfToken = await secure.read(_kCsrf);
+    accountKind = _prefs?.getString(_kAccount) == 'partner'
+        ? AccountKind.partner
+        : AccountKind.patient;
 
     final cookie = api.cookie;
     if (cookie == null || cookie.isEmpty) {
       status = AuthStatus.loggedOut;
       notifyListeners();
+      return;
+    }
+    if (accountKind == AccountKind.partner) {
+      await _restorePartner();
       return;
     }
     try {
@@ -124,7 +146,9 @@ class AppState extends ChangeNotifier {
 
   Future<void> _completeAuth(Patient p) async {
     patient = p;
+    accountKind = AccountKind.patient;
     await _saveSession();
+    await _prefs?.setString(_kAccount, 'patient');
     status = AuthStatus.loggedIn;
     lastError = null;
     notifyListeners();
@@ -132,15 +156,186 @@ class AppState extends ChangeNotifier {
     startPolling();
   }
 
+  // ---------------------------------------------------------------- partner
+
+  static List<String> _moduleKeys(Object? value) {
+    if (value is! List) return const [];
+    return value
+        .whereType<Map>()
+        .map((m) => '${m['key'] ?? ''}')
+        .where((k) => k.isNotEmpty)
+        .toList();
+  }
+
+  void _applyPartnerUser(Object? value) {
+    if (value is Map) {
+      partnerUser = PartnerUser.fromJson(value.cast<String, dynamic>());
+    }
+  }
+
+  Future<void> loginPartner(String username, String password) async {
+    api.baseUrl = baseUrl;
+    lastError = null;
+    final data = await api.partnerLogin(username.trim(), password);
+    accountKind = AccountKind.partner;
+    _applyPartnerUser(data['user']);
+    partnerModules = _moduleKeys(data['modules']);
+    await _saveSession();
+    await _prefs?.setString(_kAccount, 'partner');
+    status = AuthStatus.loggedIn;
+    notifyListeners();
+    try {
+      await loadPartnerOverview(notify: false);
+    } catch (_) {
+      // Login succeeded; the overview will retry when the partner refreshes.
+    }
+    notifyListeners();
+  }
+
+  /// Submits a public join request for a new association / hospital / donor.
+  Future<Map<String, dynamic>> requestPartnerJoin(Map<String, dynamic> body) {
+    api.baseUrl = baseUrl;
+    return api.joinPartner(body);
+  }
+
+  Future<void> _restorePartner() async {
+    try {
+      await loadPartnerOverview(notify: false);
+      status = AuthStatus.loggedIn;
+      notifyListeners();
+    } on ApiException catch (e) {
+      if (e.unauthorized) await _clearSession();
+      lastError = e.message;
+      status = AuthStatus.loggedOut;
+      notifyListeners();
+    } catch (_) {
+      lastError = 'تعذّر الاتصال بالمنصة. تحقق من الشبكة.';
+      status = AuthStatus.loggedOut;
+      notifyListeners();
+    }
+  }
+
+  Future<void> loadPartnerOverview({bool notify = true}) async {
+    final base = await api.portalOverview();
+    _applyPartnerUser(base['user']);
+    partnerModules = _moduleKeys(base['modules']);
+    if (base['profile'] is Map) {
+      partnerProfile =
+          PartnerProfile.fromJson((base['profile'] as Map).cast<String, dynamic>());
+    }
+    partnerServices = partnerMapList(base['services'])
+        .map(PartnerService.fromJson)
+        .toList();
+    partnerReferrals = partnerMapList(base['referrals'])
+        .map(PartnerReferral.fromJson)
+        .toList();
+    partnerNeeds =
+        partnerMapList(base['needs']).map(PartnerNeed.fromJson).toList();
+    partnerDonations = const [];
+    partnerStats = partnerMap(base['stats']);
+    partnerServiceCats = base['serviceCats'] is List
+        ? (base['serviceCats'] as List).map((c) => '$c').toList()
+        : const [];
+    partnerMeta = <String, dynamic>{
+      'serverTime': base['serverTime'],
+    };
+    unreadNotifications =
+        partnerInt(base['unreadNotifications'], unreadNotifications);
+
+    if (partnerUser?.isDonor == true) {
+      final donor = await api.donorOverview();
+      _applyPartnerUser(donor['user'] ?? base['user']);
+      if (donor['profile'] is Map) {
+        partnerProfile = PartnerProfile.fromJson(
+            (donor['profile'] as Map).cast<String, dynamic>());
+      }
+      partnerNeeds =
+          partnerMapList(donor['needs']).map(PartnerNeed.fromJson).toList();
+      partnerDonations = partnerMapList(donor['donations'])
+          .map(PartnerDonation.fromJson)
+          .toList();
+      partnerStats = partnerMap(donor['stats']);
+      partnerMeta = <String, dynamic>{
+        ...partnerMeta,
+        'payment': partnerMap(donor['payment']),
+      };
+    }
+    if (notify) notifyListeners();
+  }
+
+  Future<void> savePartnerProfile(Map<String, dynamic> values) async {
+    final data = await api.savePartnerProfile(values);
+    _applyPartnerUser(data['user']);
+    if (data['profile'] is Map) {
+      partnerProfile =
+          PartnerProfile.fromJson((data['profile'] as Map).cast<String, dynamic>());
+    }
+    notifyListeners();
+  }
+
+  Future<void> createPartnerService({
+    required String title,
+    required String category,
+    String description = '',
+  }) async {
+    await api.createService(
+      title: title,
+      category: category,
+      description: description,
+    );
+    await loadPartnerOverview();
+  }
+
+  Future<void> updatePartnerService({
+    required int id,
+    String? title,
+    String? category,
+    String? description,
+    bool? available,
+  }) async {
+    await api.updateService(
+      id: id,
+      title: title,
+      category: category,
+      description: description,
+      available: available,
+    );
+    await loadPartnerOverview();
+  }
+
+  Future<void> deletePartnerService(int id) async {
+    await api.deleteService(id);
+    await loadPartnerOverview();
+  }
+
+  Future<void> actOnReferral(int id, String action) async {
+    await api.referralAction(id, action);
+    await loadPartnerOverview();
+  }
+
   Future<void> logout() async {
     _pollTimer?.cancel();
     _pollTimer = null;
-    await api.logout();
+    if (accountKind == AccountKind.partner) {
+      await api.partnerLogout();
+    } else {
+      await api.logout();
+    }
     await _clearSession();
     patient = null;
+    partnerUser = null;
+    partnerProfile = null;
+    partnerServices = const [];
+    partnerReferrals = const [];
+    partnerNeeds = const [];
+    partnerDonations = const [];
+    partnerStats = const {};
+    partnerModules = const [];
     unreadChat = 0;
     unreadNotifications = 0;
     notificationIntent.value = null;
+    accountKind = AccountKind.patient;
+    await _prefs?.remove(_kAccount);
     status = AuthStatus.loggedOut;
     notifyListeners();
   }
@@ -165,6 +360,14 @@ class AppState extends ChangeNotifier {
       _pollTimer = null;
       await _clearSession();
       patient = null;
+      partnerUser = null;
+      partnerProfile = null;
+      partnerServices = const [];
+      partnerReferrals = const [];
+      partnerNeeds = const [];
+      partnerDonations = const [];
+      partnerStats = const {};
+      partnerModules = const [];
       unreadChat = 0;
       unreadNotifications = 0;
       status = AuthStatus.loggedOut;
@@ -261,12 +464,14 @@ class AppState extends ChangeNotifier {
   void startPolling() {
     _pollTimer?.cancel();
     _pollTimer = null;
+    if (accountKind == AccountKind.partner) return;
     if (!autoPoll || status != AuthStatus.loggedIn || !_foreground) return;
     _pollTimer = Timer.periodic(const Duration(seconds: 25), (_) => pollNotifications());
     Timer(const Duration(seconds: 2), pollNotifications);
   }
 
   Future<void> pollNotifications() async {
+    if (accountKind == AccountKind.partner) return;
     if (status != AuthStatus.loggedIn || _polling) return;
     _polling = true;
     try {
@@ -341,6 +546,14 @@ class AppState extends ChangeNotifier {
     _pollTimer?.cancel();
     await _clearSession();
     patient = null;
+    partnerUser = null;
+    partnerProfile = null;
+    partnerServices = const [];
+    partnerReferrals = const [];
+    partnerNeeds = const [];
+    partnerDonations = const [];
+    partnerStats = const {};
+    partnerModules = const [];
     unreadChat = 0;
     unreadNotifications = 0;
     status = AuthStatus.loggedOut;

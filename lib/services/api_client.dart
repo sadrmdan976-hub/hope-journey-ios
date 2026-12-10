@@ -38,7 +38,7 @@ class ApiClient {
   Map<String, String> _headers({bool json = true, bool withAuth = true}) {
     final h = <String, String>{
       'Accept': 'application/json',
-      'User-Agent': 'HopeJourney-Flutter/1.6',
+      'User-Agent': 'HopeJourney-Flutter/1.7',
     };
     if (json) h['Content-Type'] = 'application/json; charset=utf-8';
     if (withAuth) {
@@ -240,7 +240,7 @@ class ApiClient {
     final req = http.Request('POST', _uri('/api/documents/upload'));
     req.headers.addAll({
       'Accept': 'application/json',
-      'User-Agent': 'HopeJourney-Flutter/1.6',
+      'User-Agent': 'HopeJourney-Flutter/1.7',
       'Content-Type': 'image/jpeg',
       'Cookie': cookie!,
       'X-CSRF-Token': csrfToken!,
@@ -286,6 +286,107 @@ class ApiClient {
   Future<Map<String, dynamic>> markNotificationsRead({int? id, bool all = false}) {
     if (all) return postJson('/api/notifications/read', {'all': true});
     return postJson('/api/notifications/read', {'id': id ?? 0});
+  }
+
+  // ------------------------------------------------------------ partner API
+
+  Future<Map<String, dynamic>> partnerLogin(String username, String password) async {
+    final res = await _http
+        .post(
+          _uri('/api/auth/login'),
+          headers: _headers(json: true, withAuth: false),
+          body: jsonEncode({'username': username, 'password': password}),
+        )
+        .timeout(const Duration(seconds: 30));
+    final data = await _decode(res);
+    if (data['user'] is! Map<String, dynamic>) {
+      throw ApiException('بيانات دخول الشريك غير صالحة', 401);
+    }
+    final newCookie = extractSessionCookie(res.headers['set-cookie']);
+    if (newCookie == null) {
+      throw ApiException('لم تصل جلسة الدخول من الخادم', 500);
+    }
+    cookie = newCookie;
+    csrfToken = (data['csrfToken'] ?? '').toString();
+    return data;
+  }
+
+  Future<Map<String, dynamic>> portalOverview() => getJson('/api/portal/overview');
+
+  Future<Map<String, dynamic>> donorOverview() => getJson('/api/portal/donor');
+
+  Future<Map<String, dynamic>> partnerLogout() async {
+    try {
+      await postJson('/api/auth/logout', <String, dynamic>{});
+    } catch (_) {}
+    cookie = null;
+    csrfToken = null;
+    return <String, dynamic>{};
+  }
+
+  Future<Map<String, dynamic>> savePartnerProfile(Map<String, dynamic> body) {
+    return postJson('/api/portal/profile', body);
+  }
+
+  Future<Map<String, dynamic>> createService({
+    required String title,
+    required String category,
+    String description = '',
+  }) {
+    return postJson('/api/portal/services', {
+      'title': title,
+      'category': category,
+      'description': description,
+    });
+  }
+
+  Future<Map<String, dynamic>> updateService({
+    required int id,
+    String? title,
+    String? category,
+    String? description,
+    bool? available,
+  }) {
+    return postJson('/api/portal/services/update', {
+      'id': id,
+      'title': ?title,
+      'category': ?category,
+      'description': ?description,
+      'available': ?available,
+    });
+  }
+
+  Future<Map<String, dynamic>> deleteService(int id) {
+    return postJson('/api/portal/services/delete', {'id': id});
+  }
+
+  Future<Map<String, dynamic>> referralAction(int id, String action) {
+    return postJson('/api/portal/referral', {'id': id, 'action': action});
+  }
+
+  Future<Map<String, dynamic>> joinPartner(Map<String, dynamic> body) {
+    return postJson('/api/public/partner-request', body, auth: false);
+  }
+
+  /// Uploads a required document for a pending partner application.
+  /// The backend expects the raw file bytes plus identifying headers.
+  Future<Map<String, dynamic>> uploadPartnerDocument({
+    required String token,
+    required String kind,
+    required String fileName,
+    required Uint8List bytes,
+  }) async {
+    final request = http.Request('POST', _uri('/api/partner/document'))
+      ..headers['X-Application-Token'] = token
+      ..headers['X-Document-Kind'] = kind
+      ..headers['X-File-Name'] = fileName
+      ..headers['Accept'] = 'application/json'
+      ..headers['Content-Type'] = 'application/octet-stream'
+      ..bodyBytes = bytes;
+    final streamed =
+        await _http.send(request).timeout(const Duration(seconds: 60));
+    final res = await http.Response.fromStream(streamed);
+    return _decode(res);
   }
 
   void close() {

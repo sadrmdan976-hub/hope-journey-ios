@@ -238,6 +238,7 @@ class _CaseSheetState extends State<_CaseSheet> {
   bool _loading = true;
   String? _error;
   int? _busyDoc;
+  bool _bulkBusy = false;
 
   @override
   void initState() {
@@ -345,6 +346,31 @@ class _CaseSheetState extends State<_CaseSheet> {
                   title: 'المستندات',
                   subtitle: '${_detail!.documents.length} مستند مرفوع',
                 ),
+                if (_detail!.documents.where((d) => d.status == 'pending').length > 1) ...[
+                  OutlinedButton.icon(
+                    onPressed: _bulkBusy ? null : _reviewAllPending,
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: kAdminAccent,
+                      minimumSize: const Size.fromHeight(40),
+                    ),
+                    icon: _bulkBusy
+                        ? const SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: kAdminAccent,
+                            ),
+                          )
+                        : const Icon(Icons.done_all_rounded, size: 18),
+                    label: Text(
+                      'توثيق كل المستندات المعلّقة '
+                      '(${_detail!.documents.where((d) => d.status == 'pending').length})',
+                      style: const TextStyle(fontSize: 11.5),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                ],
                 if (_detail!.documents.isEmpty)
                   const EmptyState(
                     icon: Icons.folder_off_outlined,
@@ -494,6 +520,61 @@ class _CaseSheetState extends State<_CaseSheet> {
         ],
       ),
     );
+  }
+
+  Future<void> _reviewAllPending() async {
+    final pending = _detail?.documents.where((d) => d.status == 'pending').toList() ?? [];
+    if (pending.isEmpty) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: kAdminSurface,
+        title: const Text('توثيق جماعي', style: TextStyle(fontSize: 16)),
+        content: Text(
+          'سيتم توثيق ${pending.length} مستندًا معلّقًا دفعة واحدة. '
+          'راجع الملفات أولًا لأن التوثيق يغيّر حالة الملف لدى المريض.',
+          style: const TextStyle(fontSize: 12.5, height: 1.6),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('إلغاء'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('توثيق الكل'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    setState(() => _bulkBusy = true);
+    var done = 0;
+    String? failure;
+    for (final doc in pending) {
+      try {
+        await widget.controller.reviewDocument(doc.id, 'verified');
+        done++;
+      } catch (error) {
+        failure = '$error';
+        break;
+      }
+    }
+    if (!mounted) return;
+    setState(() => _bulkBusy = false);
+    await _load();
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(
+            failure == null
+                ? 'تم توثيق $done مستندًا.'
+                : 'تم توثيق $done مستندًا ثم توقّف التنفيذ: $failure',
+          ),
+        ),
+      );
   }
 
   Future<void> _review(AdminDocument document, String status) async {

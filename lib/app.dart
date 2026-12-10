@@ -4,6 +4,7 @@ import 'package:flutter_localizations/flutter_localizations.dart'
 import 'package:material_ui/material_ui.dart';
 
 import 'screens/login_screen.dart';
+import 'screens/partner/partner_shell.dart';
 import 'screens/shell_screen.dart';
 import 'services/app_state.dart';
 import 'theme.dart';
@@ -65,7 +66,9 @@ class _HopeAppState extends State<HopeApp> with WidgetsBindingObserver {
       case AuthStatus.loggedOut:
         return LoginScreen(app: app);
       case AuthStatus.loggedIn:
-        return ShellScreen(app: app);
+        return app.accountKind == AccountKind.partner
+            ? PartnerShell(app: app)
+            : ShellScreen(app: app);
     }
   }
 }
