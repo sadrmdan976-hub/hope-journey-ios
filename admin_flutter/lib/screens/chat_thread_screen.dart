@@ -156,7 +156,11 @@ class _ChatThreadScreenState extends State<ChatThreadScreen> {
                   Text(
                     _typing
                         ? 'يكتب الآن…'
-                        : (widget.thread.role == 'patient' ? 'محادثة مريض' : 'محادثة طبيب'),
+                        : widget.thread.role == 'patient'
+                        ? 'محادثة مريض'
+                        : (widget.thread.kind.isNotEmpty
+                              ? 'محادثة ${widget.thread.kind}'
+                              : 'محادثة جهة'),
                     style: TextStyle(
                       fontSize: 10.5,
                       color: _typing ? kAdminAccent : kAdminMuted,

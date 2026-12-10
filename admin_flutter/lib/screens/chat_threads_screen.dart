@@ -184,7 +184,9 @@ class _ChatThreadsScreenState extends State<ChatThreadsScreen> {
                             borderRadius: BorderRadius.circular(5),
                           ),
                           child: Text(
-                            thread.role == 'patient' ? 'مريض' : 'طبيب',
+                            thread.kind.isNotEmpty
+                                ? thread.kind
+                                : (thread.role == 'patient' ? 'مريض' : 'جهة'),
                             style: const TextStyle(fontSize: 8.5, color: kAdminMuted),
                           ),
                         ),
