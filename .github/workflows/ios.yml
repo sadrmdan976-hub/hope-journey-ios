@@ -1,0 +1,63 @@
+# HOPE JOURNEY — build an unsigned IPA on GitHub's macOS runner.
+#
+# No Apple Developer account, certificate or provisioning profile is needed.
+# The workflow builds Runner.app with `--no-codesign`, wraps it in Payload/
+# and uploads HOPE-JOURNEY-1.5-unsigned.ipa as a downloadable artifact.
+#
+# An unsigned IPA cannot be installed by ordinary users or submitted to the
+# App Store; it is intended for sideloading (Sideloadly/AltStore may still
+# require an Apple ID of their own) and for research/testing.
+#
+# Run it manually: Actions > "iOS unsigned IPA" > Run workflow.
+
+name: iOS unsigned IPA
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build-ios-unsigned:
+    name: Build unsigned IPA
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.50.2
+          channel: stable
+          cache: true
+
+      - name: Get packages
+        run: flutter pub get
+
+      - name: Analyze and test
+        run: |
+          flutter analyze
+          flutter test
+
+      - name: Build unsigned app
+        run: |
+          flutter build ios --release --no-codesign \
+            --build-name=1.5 \
+            --build-number=${{ github.run_number }}
+
+      - name: Package unsigned IPA
+        run: |
+          set -euo pipefail
+          APP_DIR="build/ios/iphoneos"
+          rm -rf "$APP_DIR/Payload"
+          mkdir -p "$APP_DIR/Payload" build/ios/ipa
+          cp -R "$APP_DIR/Runner.app" "$APP_DIR/Payload/"
+          (cd "$APP_DIR" && zip -qry "$GITHUB_WORKSPACE/build/ios/ipa/HOPE-JOURNEY-1.5-unsigned.ipa" Payload)
+          unzip -l build/ios/ipa/HOPE-JOURNEY-1.5-unsigned.ipa | head -20
+
+      - name: Upload unsigned IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: HOPE-JOURNEY-ios-unsigned-${{ github.run_number }}
+          path: build/ios/ipa/HOPE-JOURNEY-1.5-unsigned.ipa
+          if-no-files-found: error

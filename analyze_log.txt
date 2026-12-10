@@ -1,0 +1,3 @@
+Analyzing mobile_flutter...                                     
+No issues found! (ran in 16.9s)
+EXIT=0

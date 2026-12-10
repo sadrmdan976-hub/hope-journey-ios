@@ -1,0 +1,12 @@
+00:00 +0: loading C:/HOPE-JOURNEY/mobile_flutter/test/models_test.dart
+00:00 +0: C:/HOPE-JOURNEY/mobile_flutter/test/models_test.dart: Patient.fromJson reads session payload
+00:00 +1: C:/HOPE-JOURNEY/mobile_flutter/test/models_test.dart: RequestItem maps API keys and labels
+00:00 +2: C:/HOPE-JOURNEY/mobile_flutter/test/models_test.dart: DocumentItem sizes and statuses
+00:00 +3: C:/HOPE-JOURNEY/mobile_flutter/test/models_test.dart: ChatMessage flags admin sender
+00:00 +4: C:/HOPE-JOURNEY/mobile_flutter/test/url_utils_test.dart: normalizeBase keeps https for public hosts
+00:00 +5: C:/HOPE-JOURNEY/mobile_flutter/test/url_utils_test.dart: normalizeBase uses http for private hosts
+00:00 +6: C:/HOPE-JOURNEY/mobile_flutter/test/url_utils_test.dart: normalizeBase rejects garbage
+00:00 +7: C:/HOPE-JOURNEY/mobile_flutter/test/url_utils_test.dart: extractSessionCookie reads hope_patient_session
+00:00 +8: C:/HOPE-JOURNEY/mobile_flutter/test/url_utils_test.dart: looksStable only accepts the GitHub Pages short link
+00:00 +9: All tests passed!
+EXIT=0

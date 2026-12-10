@@ -1,0 +1,51 @@
+# HOPE JOURNEY — unsigned iOS IPA on a macOS runner.
+#
+# This workflow needs no Apple Developer account, certificate or provisioning
+# profile. It builds Runner.app with `--no-codesign`, wraps it inside
+# Payload/ and zips the folder as an .ipa artifact.
+#
+# IMPORTANT: an unsigned IPA cannot be installed by ordinary users and cannot
+# be submitted to the App Store. It is meant for sideloading with tools such
+# as Sideloadly/AltStore (an Apple ID may still be asked by those tools).
+#
+# This file cannot run on Windows: iOS binaries require Xcode on macOS.
+
+workflows:
+  ios-unsigned-ipa:
+    name: HOPE JOURNEY — iOS unsigned IPA
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    environment:
+      flutter: 3.50.2
+      xcode: latest
+      cocoapods: default
+    scripts:
+      - name: Show toolchain
+        script: |
+          flutter --version
+          xcodebuild -version
+      - name: Get packages
+        script: flutter pub get
+      - name: Analyze and test
+        script: |
+          flutter analyze
+          flutter test
+      - name: Build unsigned app
+        script: |
+          set -e
+          flutter build ios --release --no-codesign \
+            --build-name=1.5 \
+            --build-number=$BUILD_NUMBER
+      - name: Package unsigned IPA
+        script: |
+          set -e
+          APP_DIR="build/ios/iphoneos"
+          rm -rf "$APP_DIR/Payload"
+          mkdir -p "$APP_DIR/Payload" build/ios/ipa
+          cp -R "$APP_DIR/Runner.app" "$APP_DIR/Payload/"
+          rm -f build/ios/ipa/HOPE-JOURNEY-1.5-unsigned.ipa
+          (cd "$APP_DIR" && zip -qry "$CM_BUILD_DIR/build/ios/ipa/HOPE-JOURNEY-1.5-unsigned.ipa" Payload)
+          unzip -l build/ios/ipa/HOPE-JOURNEY-1.5-unsigned.ipa | head -20
+    artifacts:
+      - build/ios/ipa/*.ipa
+      - /tmp/xcodebuild_logs/*.log
