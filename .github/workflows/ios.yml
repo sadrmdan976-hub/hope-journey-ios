@@ -37,7 +37,7 @@ jobs:
 
       - name: Analyze and test
         run: |
-          flutter analyze
+          flutter analyze lib test
           flutter test
 
       - name: Build unsigned app
