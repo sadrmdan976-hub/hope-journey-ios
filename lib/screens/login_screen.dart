@@ -311,7 +311,7 @@ class _LoginScreenState extends State<LoginScreen> {
                         ),
                       ),
                       const SizedBox(height: 18),
-                      Text('رحلة أمل · الإصدار 1.7',
+                      Text('رحلة أمل · الإصدار 1.7.1',
                           textAlign: TextAlign.center,
                           style: mutedStyle(size: 11, color: kMuted2)),
                     ],
